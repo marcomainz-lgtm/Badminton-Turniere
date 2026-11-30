@@ -237,6 +237,11 @@ st.markdown(
     .card-inner-container { font-family: 'Inter', -apple-system, sans-serif; width: 100%; box-sizing: border-box; }
     .js-plotly-plot .plotly, .js-plotly-plot .gl-container, .user-select-none.svg-container { touch-action: pan-y !important; }
 
+    /* Kompaktere vertikale Abstände für Überschriften */
+    .main h2 { margin-top: 0.25rem !important; margin-bottom: 0.35rem !important; }
+    .main h3 { margin-top: 0.6rem !important; margin-bottom: 0.35rem !important; }
+    .main h4 { margin-top: 0.5rem !important; margin-bottom: 0.25rem !important; font-size: 1.02rem !important; color: #cbd5e1 !important; }
+
     /* Expander Styling */
     div[data-testid="stExpander"] { border: none !important; background: transparent !important; box-shadow: none !important; }
     div[data-testid="stExpander"] > details { border: none !important; background: transparent !important; }
@@ -256,7 +261,7 @@ st.markdown(
     /* Kopfzeile (Profil + Login Popover) */
     div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) {
         align-items: center !important;
-        margin-bottom: 4px !important;
+        margin-bottom: 2px !important;
         width: 100% !important;
     }
     @media (max-width: 768px) {
@@ -284,26 +289,27 @@ st.markdown(
         }
     }
 
-    /* Status-Leiste oben */
+    /* Status-Leiste oben (passt kompakt in 1 Zeile auf Mobile) */
     .hero-status-bar {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
         align-items: center;
-        margin-top: 2px;
-        margin-bottom: 14px;
+        margin-top: 0px;
+        margin-bottom: 10px;
     }
     .hero-chip {
-        font-size: 0.78rem;
+        font-size: 0.74rem;
         font-weight: 600;
         color: #cbd5e1;
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid rgba(255, 255, 255, 0.09);
-        padding: 4px 10px;
+        padding: 3px 9px;
         border-radius: 9999px;
         display: inline-flex;
         align-items: center;
-        gap: 5px;
+        gap: 4px;
+        white-space: nowrap;
     }
     .hero-chip-green {
         color: #86efac;
@@ -313,12 +319,12 @@ st.markdown(
 
     /* Spotlight Karte */
     .spotlight-card {
-        background: linear-gradient(135deg, rgba(34, 211, 238, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
+        background: linear-gradient(135deg, rgba(34, 211, 238, 0.11) 0%, rgba(16, 185, 129, 0.08) 100%);
         border: 1.5px solid rgba(34, 211, 238, 0.4);
         border-radius: 14px;
-        padding: 14px 16px;
-        margin-bottom: 16px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        padding: 13px 15px;
+        margin-bottom: 12px;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
     }
     .spotlight-top {
         display: flex;
@@ -329,7 +335,7 @@ st.markdown(
         flex-wrap: wrap;
     }
     .spotlight-pill {
-        font-size: 0.72rem;
+        font-size: 0.71rem;
         font-weight: 800;
         letter-spacing: 0.5px;
         text-transform: uppercase;
@@ -350,71 +356,10 @@ st.markdown(
         border-color: rgba(255,255,255,0.4);
     }
 
-    /* Tabs Navigation */
-    @media (max-width: 768px) {
-        div[data-baseweb="tab-list"] {
-            position: fixed !important;
-            bottom: 0 !important;
-            left: 0 !important;
-            right: 0 !important;
-            width: 100% !important;
-            z-index: 999999 !important;
-            background: rgba(14, 18, 26, 0.96) !important;
-            backdrop-filter: blur(12px) !important;
-            -webkit-backdrop-filter: blur(12px) !important;
-            border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
-            padding: 6px 12px 18px 12px !important;
-            display: flex !important;
-            justify-content: space-around !important;
-            box-shadow: 0 -6px 25px rgba(0, 0, 0, 0.6) !important;
-            box-sizing: border-box !important;
-        }
-        div[data-baseweb="tab-list"] button {
-            flex: 1 1 50% !important;
-            text-align: center !important;
-            font-size: 0.88rem !important;
-            font-weight: 700 !important;
-            padding: 8px 0 !important;
-            border-radius: 8px !important;
-            color: #94a3b8 !important;
-            background: transparent !important;
-            border: none !important;
-        }
-        div[data-baseweb="tab-list"] button[aria-selected="true"] {
-            color: #22d3ee !important;
-            background: rgba(34, 211, 238, 0.12) !important;
-        }
-        div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; }
-        .main .block-container { padding-bottom: 95px !important; max-width: 100% !important; }
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-hotspot-container),
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-opponents-container),
-        div[data-testid="stContainer"]:has(.zeit-chart-container),
-        div[data-testid="stContainer"]:has(.zeit-hotspot-container),
-        div[data-testid="stContainer"]:has(.zeit-opponents-container) {
-            min-height: auto !important;
-            margin-bottom: 10px !important;
-        }
-    }
-    @media (min-width: 769px) {
-        div[data-baseweb="tab-list"] {
-            background: rgba(18, 22, 31, 0.6) !important;
-            border: 1px solid rgba(255, 255, 255, 0.08) !important;
-            border-radius: 12px !important;
-            padding: 4px 8px !important;
-            gap: 8px !important;
-            margin-bottom: 18px !important;
-            width: fit-content !important;
-        }
-        div[data-baseweb="tab-list"] button {
-            font-size: 0.92rem !important;
-            font-weight: 700 !important;
-            padding: 7px 18px !important;
-            border-radius: 8px !important;
-            color: #94a3b8 !important;
-            border: none !important;
-        }
-        div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] { display: none !important; }
+    /* Tabs Navigation sauber oben */
+    div[data-baseweb="tab-list"] {
+        gap: 6px !important;
+        margin-bottom: 10px !important;
     }
 
     /* Analyse Container */
@@ -432,12 +377,23 @@ st.markdown(
         min-height: 290px !important;
         box-sizing: border-box !important;
     }
+    @media (max-width: 768px) {
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-hotspot-container),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-opponents-container),
+        div[data-testid="stContainer"]:has(.zeit-chart-container),
+        div[data-testid="stContainer"]:has(.zeit-hotspot-container),
+        div[data-testid="stContainer"]:has(.zeit-opponents-container) {
+            min-height: auto !important;
+            margin-bottom: 10px !important;
+        }
+    }
 
     .kpi-grid {
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 10px;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
     }
     @media (max-width: 768px) {
         .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -497,22 +453,23 @@ st.markdown(
         box-shadow: 0 0 10px rgba(245, 158, 11, 0.5); border: 1px solid rgba(255, 255, 255, 0.35);
     }
 
-    /* Moderne Dark-Mode Turnierkarte (Logo größer, Titel volle Breite, Link unten rechts) */
+    /* Moderne Dark-Mode Turnierkarte */
     .t-header {
         display: flex;
         align-items: center;
-        gap: 14px;
+        gap: 13px;
         margin-bottom: 8px;
     }
     .t-logo {
         width: 64px;
         height: 64px;
-        border-radius: 10px;
+        border-radius: 12px;
         object-fit: contain;
-        padding: 3px;
+        padding: 4px;
         flex-shrink: 0;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        background: #f8fafc;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
         box-sizing: border-box;
     }
     @media (max-width: 768px) {
@@ -526,7 +483,7 @@ st.markdown(
         flex: 1 1 auto;
     }
     .t-title {
-        font-size: 1.05rem;
+        font-size: 1.03rem;
         font-weight: 700;
         color: #f8fafc;
         line-height: 1.25;
@@ -538,7 +495,7 @@ st.markdown(
         margin-top: 4px;
         display: flex;
         flex-wrap: wrap;
-        gap: 4px 10px;
+        gap: 3px 10px;
         align-items: center;
     }
     .t-footer-row {
@@ -563,9 +520,9 @@ st.markdown(
         transition: all 0.15s ease;
     }
     .t-link-subtle:hover {
-        background: rgba(56, 189, 248, 0.15);
-        border-color: rgba(56, 189, 248, 0.4);
-        color: #38bdf8 !important;
+        background: rgba(34, 211, 238, 0.15);
+        border-color: rgba(34, 211, 238, 0.45);
+        color: #22d3ee !important;
     }
     .t-deadline-pill {
         font-size: 0.73rem;
@@ -586,7 +543,7 @@ st.markdown(
         border-color: rgba(239, 68, 68, 0.45);
     }
 
-    /* Dark-Mode Disziplin-Karten (nur für gemeldete / relevante Disziplinen) */
+    /* Dark-Mode Disziplin-Karten */
     .disc-highlight-grid {
         display: flex;
         flex-wrap: wrap;
@@ -606,22 +563,10 @@ st.markdown(
         background: rgba(255, 255, 255, 0.03);
         border: 1px solid rgba(255, 255, 255, 0.1);
     }
-    .disc-card-dark.is-reg {
-        background: rgba(34, 197, 94, 0.11);
-        border: 1.5px solid rgba(34, 197, 94, 0.55);
-    }
-    .disc-card-dark.is-double-booking {
-        background: rgba(239, 68, 68, 0.13);
-        border: 1.5px solid rgba(239, 68, 68, 0.65);
-    }
-    .disc-card-dark.is-vacation {
-        background: rgba(59, 130, 246, 0.1);
-        border: 1px dashed rgba(59, 130, 246, 0.55);
-    }
-    .disc-card-dark.is-conflict {
-        background: rgba(148, 163, 184, 0.08);
-        border: 1px solid rgba(148, 163, 184, 0.28);
-    }
+    .disc-card-dark.is-reg { background: rgba(34, 197, 94, 0.11); border: 1.5px solid rgba(34, 197, 94, 0.55); }
+    .disc-card-dark.is-double-booking { background: rgba(239, 68, 68, 0.13); border: 1.5px solid rgba(239, 68, 68, 0.65); }
+    .disc-card-dark.is-vacation { background: rgba(59, 130, 246, 0.1); border: 1px dashed rgba(59, 130, 246, 0.55); }
+    .disc-card-dark.is-conflict { background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.28); }
     .disc-card-dark.is-gold { border-color: #f59e0b !important; background: rgba(245, 158, 11, 0.12) !important; }
     .disc-card-dark.is-silver { border-color: #94a3b8 !important; background: rgba(148, 163, 184, 0.12) !important; }
     .disc-card-dark.is-bronze { border-color: #ea580c !important; background: rgba(234, 88, 12, 0.12) !important; }
@@ -637,11 +582,11 @@ st.markdown(
     }
 
     /* Kompakte Einzeiler-Chips für offene Disziplinen */
-    .disc-open-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .disc-open-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
     .disc-open-label { font-size: 0.73rem; color: #64748b; font-weight: 600; }
     .disc-open-chip {
         font-size: 0.73rem; color: #94a3b8; background: rgba(255, 255, 255, 0.03);
-        border: 1px dashed rgba(255, 255, 255, 0.14); padding: 2px 8px; border-radius: 6px;
+        border: 1px dashed rgba(255, 255, 255, 0.14); padding: 2px 7px; border-radius: 6px;
     }
 
     /* Gegnerscouting */
@@ -654,8 +599,8 @@ st.markdown(
         font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; white-space: nowrap;
         background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: #cbd5e1;
     }
-    .opp-link:hover { text-decoration: underline !important; color: #38bdf8 !important; }
-    .opp-h2h-badge:hover { filter: brightness(1.2); border-color: rgba(56, 189, 248, 0.5) !important; }
+    .opp-link:hover { text-decoration: underline !important; color: #22d3ee !important; }
+    .opp-h2h-badge:hover { filter: brightness(1.2); border-color: rgba(34, 211, 238, 0.5) !important; }
     </style>
     """,
     unsafe_allow_html=True
@@ -758,6 +703,7 @@ def get_last_update_str(last_update_file, db_file, profile_key):
     return "Unbekannt"
 
 last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, BASE_DB_FILE, active_profile)
+short_update_str = re.sub(r'(\d{2}\.\d{2}\.)\d{4}(?:\s*um|\s*,)?\s*(\d{2}:\d{2})\s*Uhr', r'\1 \2', last_retrieved_str)
 
 
 def get_tournament_day_options(start_date_obj, end_date_obj):
@@ -877,7 +823,7 @@ def render_next_tournament_spotlight(df_upcoming, today, partners_hd, partners_m
     title_esc = html.escape(str(item.get('title', '')))
     city_esc = html.escape(str(item.get('city', '')))
     dist = item.get('distance')
-    dist_txt = f" · {dist} km" if dist is not None else ""
+    dist_txt = f" ({dist} km)" if dist is not None else ""
     date_txt = s_dt.strftime("%d.%m.%Y") if s_dt == e_dt or pd.isnull(e_dt) else f"{s_dt.strftime('%d.%m.')}–{e_dt.strftime('%d.%m.%Y')}"
     link_url = html.escape(str(item.get('link', '#')))
 
@@ -906,8 +852,8 @@ def render_next_tournament_spotlight(df_upcoming, today, partners_hd, partners_m
             <span class="{pill_cls}">{pill_txt}</span>
             <a href="{link_url}" target="_blank" class="t-link-subtle" style="margin-left:0;">turnier.de ↗</a>
         </div>
-        <div style="font-size:1.08rem; font-weight:800; color:#f8fafc; line-height:1.25;">{title_esc}</div>
-        <div style="font-size:0.82rem; color:#cbd5e1; margin-top:4px;">📅 {date_txt} &nbsp;·&nbsp; 📍 {city_esc}{dist_txt}</div>
+        <div style="font-size:1.06rem; font-weight:800; color:#f8fafc; line-height:1.25;">{title_esc}</div>
+        <div style="font-size:0.81rem; color:#cbd5e1; margin-top:4px;">📅 {date_txt} &nbsp;·&nbsp; 📍 {city_esc}{dist_txt}</div>
         <div style="font-size:0.83rem; color:#e2e8f0; margin-top:6px;">{discs_line}</div>
         {opp_line}
     </div>
@@ -953,7 +899,6 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     past_tag = " <span style='font-size:0.78rem; color:#64748b; font-weight:500;'>(Beendet)</span>" if is_past else ""
     link_url = html.escape(str(item.get('link', '#')))
 
-    # Header ohne Button rechts -> volle Breite für den Turniertitel!
     header_html = f"""
     <div class="t-header">
         <img src="{html.escape(logo_to_show)}" class="t-logo" alt="Logo" />
@@ -1094,7 +1039,6 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </div>
         """
 
-    # --- GEGNER-SCOUTING ---
     analysis = item.get('field_analysis', {})
     scouting_html = ""
     if isinstance(analysis, dict) and analysis.get("event_name"):
@@ -1187,7 +1131,6 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </details>
         """
 
-    # Fußzeile mit offenen Disziplinen links & kleinem turnier.de-Link rechts
     open_html = f'<div class="disc-open-row"><span class="disc-open-label">Offen:</span>{"".join(open_chips)}</div>' if (open_chips and not is_past) else '<div></div>'
     footer_html = f"""
     <div class="t-footer-row">
@@ -1566,7 +1509,7 @@ def render_opponents_stats(opp_history, player_cfg, player_records):
     card_html = f"""
     <div class="zeit-header-title">
         <span>Gegner-Bilanz • Head-to-Head</span>
-        <span class="zeit-kpi-tag" style="border-color:#38bdf8; color:#38bdf8;">Klick auf Name / Bilanz</span>
+        <span class="zeit-kpi-tag" style="border-color:#22d3ee; color:#22d3ee;">Klick auf Name / Bilanz</span>
     </div>
     <div class="zeit-hero-number">{total_opps} Konkurrenten</div>
     <div class="zeit-hero-sub">Klick auf den Namen öffnet das Profil, Klick auf die Bilanz den direkten Vergleich</div>
@@ -1832,13 +1775,13 @@ elif base_data is not None:
 
         reg_upcoming_cnt = int(df_upcoming['registered'].sum()) if not df_upcoming.empty else 0
 
+        # Kompakte 1-Zeilen-Statusleiste
         st.markdown(
             clean_html(f"""
             <div class="hero-status-bar">
                 <span class="hero-chip">📅 {len(df_upcoming)} Anstehend</span>
                 <span class="hero-chip hero-chip-green">✅ {reg_upcoming_cnt} Gemeldet</span>
-                <span class="hero-chip">📍 100 km um Langenfeld</span>
-                <span class="hero-chip">🕒 {html.escape(last_retrieved_str)}</span>
+                <span class="hero-chip">🕒 {html.escape(short_update_str)}</span>
             </div>
             """),
             unsafe_allow_html=True
