@@ -288,7 +288,7 @@ def clean_badminton_scores(text, won):
     return ", ".join(valid_sets[:3])
 
 
-def fetch_player_profile_details(session, player_name, tournament_id=None, tournament_player_id=None, cache=None, cache_lock=None):
+def fetch_player_profile_details(session, player_name, tournament_id=None, tournament_player_id=None, cache=None, cache_lock=None, known_profile_url=None):
     if cache is None:
         cache = {}
 
@@ -304,7 +304,8 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
     if isinstance(cached, dict):
         fetched_at = cached.get("_fetched_at", 0)
         has_valid_record = cached.get("record") not in ["0:0", "-", ""]
-        if has_valid_record or (now_ts - fetched_at) < 7 * 86400:
+        has_member_id = bool(cached.get("member_id"))
+        if (has_valid_record and has_member_id) or (has_member_id and (now_ts - fetched_at) < 30 * 86400) or (now_ts - fetched_at) < 14 * 86400:
             return cached
 
     known_profiles = {
@@ -313,7 +314,7 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
         "Pascal Ziehe": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b"
     }
 
-    profile_url = known_profiles.get(c_name)
+    profile_url = known_profile_url or known_profiles.get(c_name) or (cached.get("profile_url") if isinstance(cached, dict) else "")
 
     if not profile_url and tournament_id and tournament_player_id:
         try:
@@ -406,9 +407,11 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
     return details
 
 
-def harvest_opponent_history(session, player_cfg=None):
+def harvest_opponent_history(session, player_cfg=None, opp_profile_urls=None):
     if player_cfg is None:
         player_cfg = PLAYER_CONFIG
+    if opp_profile_urls is None:
+        opp_profile_urls = {}
 
     history = {}
     seen_matches = set()
@@ -438,8 +441,15 @@ def harvest_opponent_history(session, player_cfg=None):
                         elif any(k in match_code for k in ['GD', 'MX', 'MIXED']): disc = "MX"
 
                         opp_td = tds[3] if in_t2 else tds[5]
-                        opp_links = [clean_player_name(a.get_text().strip()) for a in opp_td.find_all('a') if 'player.aspx' in a.get('href', '').lower()]
-                        opponents = [n for n in opp_links if is_real_player_name(n, player_cfg)]
+                        opponents = []
+                        for a in opp_td.find_all('a'):
+                            href = a.get('href', '')
+                            if 'player.aspx' in href.lower() or '/player-profile/' in href.lower():
+                                opp_name = clean_player_name(a.get_text().strip())
+                                if is_real_player_name(opp_name, player_cfg):
+                                    opponents.append(opp_name)
+                                    if '/player-profile/' in href.lower():
+                                        opp_profile_urls[opp_name] = urllib.parse.urljoin("https://dbv.turnier.de", href)
 
                         opp_team_name = ""
                         tm_link = opp_td.find('a', href=re.compile(r'team', re.I))
@@ -505,7 +515,15 @@ def harvest_opponent_history(session, player_cfg=None):
                             if ' L ' in my_row_txt:
                                 won = False
 
-                            opp_links = [clean_player_name(a.get_text().strip()) for a in opp_row.find_all('a') if is_real_player_name(a.get_text().strip(), player_cfg)]
+                            opp_links = []
+                            for a in opp_row.find_all('a'):
+                                opp_name = clean_player_name(a.get_text().strip())
+                                if is_real_player_name(opp_name, player_cfg):
+                                    opp_links.append(opp_name)
+                                    href = a.get('href', '')
+                                    if '/player-profile/' in href.lower():
+                                        opp_profile_urls[opp_name] = urllib.parse.urljoin("https://dbv.turnier.de", href)
+
                             score_str = clean_badminton_scores(txt, won)
 
                             if not score_str or len(score_str.split(':')) < 2:
@@ -538,6 +556,56 @@ def harvest_opponent_history(session, player_cfg=None):
             print(f"Fehler bei Turnier-Erfassung: {e}")
 
     return history
+
+
+def enrich_all_opponents_records(session, opp_history, player_records, player_cache_lock, player_cfg, opp_profile_urls=None):
+    """Lädt für ALLE historischen Gegner fehlende Profil-URLs und DTB-Mitglieds-IDs parallel nach (für direkte H2H-Links)."""
+    if opp_profile_urls is None:
+        opp_profile_urls = {}
+
+    # Eigenes Spielerprofil (z. B. Pascal Ziehe) ebenfalls sicher in player_records hinterlegen
+    own_name = player_cfg.get("display_name", "")
+    if own_name:
+        with player_cache_lock:
+            own_rec = player_records.get(own_name, {})
+        if not own_rec.get("member_id"):
+            fetch_player_profile_details(
+                session, own_name, cache=player_records, cache_lock=player_cache_lock,
+                known_profile_url=player_cfg.get("profile_url")
+            )
+
+    if not opp_history:
+        return 0
+
+    now_ts = time.time()
+    to_resolve = []
+
+    for opp_name in opp_history.keys():
+        c_name = clean_player_name(opp_name)
+        with player_cache_lock:
+            rec = player_records.get(c_name)
+
+        if isinstance(rec, dict):
+            has_mid = bool(rec.get("member_id"))
+            fetched_at = rec.get("_fetched_at", 0)
+            if has_mid or (now_ts - fetched_at) < 14 * 86400:
+                continue
+
+        to_resolve.append(c_name)
+
+    if not to_resolve:
+        return 0
+
+    def _resolve_one(name):
+        return fetch_player_profile_details(
+            session, name, cache=player_records, cache_lock=player_cache_lock,
+            known_profile_url=opp_profile_urls.get(name)
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(_resolve_one, to_resolve))
+
+    return len(to_resolve)
 
 
 def evaluate_single_player(details, h2h_matches):
@@ -591,7 +659,6 @@ def evaluate_single_player(details, h2h_matches):
 
 
 def fetch_tournament_pages(session, t_id, existing_entry, today):
-    """Lädt events.aspx, alle relevanten event.aspx-Seiten und ggf. winners.aspx genau EINMAL pro Turnier."""
     headers = get_headers()
     ev_responses = []
     soup_win = None
@@ -640,7 +707,6 @@ def fetch_tournament_pages(session, t_id, existing_entry, today):
 
 
 def extract_player_updates_from_pages(session, t_id, existing_entry, player_cfg, ev_responses, soup_win, opp_history=None, player_records=None, player_cache_lock=None):
-    """Wertet die bereits geladenen HTML-Seiten eines Turniers gezielt für ein Spielerprofil aus."""
     if not opp_history or not isinstance(opp_history, dict):
         opp_history = {}
     if player_records is None:
@@ -1197,11 +1263,11 @@ def build_gcal_event_body(t_item):
         d = f" ({t_item.get('day_he')})" if t_item.get('day_he') else ""
         reg_parts.append(f"Einzel{d}")
     if t_item.get("reg_hd"):
-        p = f" mit {t_item.get('partner_hd')}" if t_item.get("partner_hd") else ""
+        p = f" mit {t_item.get('partner_hd')}" if t_item.get('partner_hd') else ""
         d = f" ({t_item.get('day_hd')})" if t_item.get('day_hd') else ""
         reg_parts.append(f"Doppel{p}{d}")
     if t_item.get("reg_mx"):
-        p = f" mit {t_item.get('partner_mx')}" if t_item.get("partner_mx") else ""
+        p = f" mit {t_item.get('partner_mx')}" if t_item.get('partner_mx') else ""
         d = f" ({t_item.get('day_mx')})" if t_item.get('day_mx') else ""
         reg_parts.append(f"Mixed{p}{d}")
 
@@ -1403,8 +1469,9 @@ def check_for_updates_generator(player_key="marco"):
     # --- MODUS PASCAL-ONLY (ohne Turnier-Crawl) ---
     if player_key == "pascal":
         yield "Lade persönliche Match-Historie (Liga & Turniere) für Pascal Ziehe..."
+        pascal_opp_urls = {}
         try:
-            pascal_opp_history = harvest_opponent_history(session, pascal_cfg)
+            pascal_opp_history = harvest_opponent_history(session, pascal_cfg, opp_profile_urls=pascal_opp_urls)
             save_gist_file(pascal_cfg["opponents_file"], pascal_opp_history)
             yield f"🎯 Match-Archiv aktiv (Pascal): {len(pascal_opp_history)} Konkurrenten erfasst!"
         except Exception as e:
@@ -1413,6 +1480,12 @@ def check_for_updates_generator(player_key="marco"):
                 pascal_opp_history = load_gist_file(pascal_cfg["opponents_file"]) or {}
             except Exception:
                 pascal_opp_history = {}
+
+        resolved_cnt = enrich_all_opponents_records(
+            session, pascal_opp_history, player_records, player_cache_lock, pascal_cfg, opp_profile_urls=pascal_opp_urls
+        )
+        if resolved_cnt:
+            yield f"🆔 {resolved_cnt} neue Gegner-IDs für direkte H2H-Links nachgeladen."
 
         tasks = []
         for t_id, base_t in known_tournaments.items():
@@ -1480,10 +1553,12 @@ def check_for_updates_generator(player_key="marco"):
         yield "Fertig! Alle Meldungen & Statistiken für Pascal Ziehe synchronisiert."
         return
 
-    # --- MODUS MARCO / KOMPLETT-SYNC (1x Turniere crawlen, Marco + Pascal in einem Rutsch) ---
+    # --- MODUS MARCO / KOMPLETT-SYNC ---
     yield "Lade persönliche Match-Historien (Marco & Pascal)..."
+    marco_opp_urls = {}
+    pascal_opp_urls = {}
     try:
-        marco_opp_history = harvest_opponent_history(session, marco_cfg)
+        marco_opp_history = harvest_opponent_history(session, marco_cfg, opp_profile_urls=marco_opp_urls)
         save_gist_file(marco_cfg["opponents_file"], marco_opp_history)
         with open(OPPONENTS_FILE, 'w', encoding='utf-8') as f:
             json.dump(marco_opp_history, f, indent=2, ensure_ascii=False)
@@ -1496,7 +1571,7 @@ def check_for_updates_generator(player_key="marco"):
             marco_opp_history = {}
 
     try:
-        pascal_opp_history = harvest_opponent_history(session, pascal_cfg)
+        pascal_opp_history = harvest_opponent_history(session, pascal_cfg, opp_profile_urls=pascal_opp_urls)
         save_gist_file(pascal_cfg["opponents_file"], pascal_opp_history)
         yield f"🎯 Match-Archiv Pascal: {len(pascal_opp_history)} Konkurrenten erfasst!"
     except Exception as e:
@@ -1505,6 +1580,17 @@ def check_for_updates_generator(player_key="marco"):
             pascal_opp_history = load_gist_file(pascal_cfg["opponents_file"]) or {}
         except Exception:
             pascal_opp_history = {}
+
+    # Alle historischen Gegner-IDs für direkte Head-to-Head-Links vervollständigen
+    yield "Vervollständige Spieler-IDs für direkte Head-to-Head-Links..."
+    res_m = enrich_all_opponents_records(
+        session, marco_opp_history, player_records, player_cache_lock, marco_cfg, opp_profile_urls=marco_opp_urls
+    )
+    res_p = enrich_all_opponents_records(
+        session, pascal_opp_history, player_records, player_cache_lock, pascal_cfg, opp_profile_urls=pascal_opp_urls
+    )
+    if res_m or res_p:
+        yield f"🆔 {res_m + res_p} fehlende Gegner-IDs einmalig nachgeladen."
 
     yield "Suche nach aktuellen & kommenden Turnieren auf turnier.de..."
     try:
@@ -1634,7 +1720,6 @@ def check_for_updates_generator(player_key="marco"):
                 except Exception as e:
                     print(f"Fehler bei Turnier-Verarbeitung: {e}")
 
-    # Google Kalender Sync nur für Marco
     gcal_msg = sync_tournaments_to_gcal(known_tournaments)
     yield gcal_msg
 
