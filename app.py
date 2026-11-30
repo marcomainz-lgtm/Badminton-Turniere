@@ -58,6 +58,16 @@ def save_tournaments_data(db_file, data):
     st.cache_data.clear()
 
 @st.cache_data(ttl=60)
+def load_last_update_cached():
+    try:
+        up_data = load_gist_file(LAST_UPDATE_FILE)
+        if isinstance(up_data, dict) and "timestamp" in up_data:
+            return up_data["timestamp"]
+    except Exception:
+        pass
+    return None
+
+@st.cache_data(ttl=60)
 def load_opponents_data():
     try:
         res = load_gist_file(OPPONENTS_FILE)
@@ -76,22 +86,26 @@ def load_opponents_data():
 
 # --- SICHERER IMPORT MIT AUTOMATISCHEM FALLBACK ---
 try:
-    from tracker import check_for_updates_generator, DB_FILE
+    from tracker import check_for_updates_generator, DB_FILE, sync_single_tournament_to_gcal
 except ImportError:
+    sync_single_tournament_to_gcal = None
     try:
-        from tracker import DB_FILE
+        from tracker import check_for_updates_generator, DB_FILE
     except ImportError:
-        DB_FILE = "known_tournaments.json"
-        
-    def check_for_updates_generator():
-        yield "⚠️ Hinweis: tracker.py ist auf dem Server noch nicht synchronisiert."
-        yield "Führe Standard-Aktualisierung im Hintergrund aus..."
         try:
-            from tracker import check_for_updates
-            check_for_updates()
-            yield "Standard-Aktualisierung erfolgreich beendet!"
-        except Exception as e:
-            yield f"Fehler bei der Aktualisierung: {e}"
+            from tracker import DB_FILE
+        except ImportError:
+            DB_FILE = "known_tournaments.json"
+
+        def check_for_updates_generator():
+            yield "⚠️ Hinweis: tracker.py ist auf dem Server noch nicht synchronisiert."
+            yield "Führe Standard-Aktualisierung im Hintergrund aus..."
+            try:
+                from tracker import check_for_updates
+                check_for_updates()
+                yield "Standard-Aktualisierung erfolgreich beendet!"
+            except Exception as e:
+                yield f"Fehler bei der Aktualisierung: {e}"
 
 
 st.set_page_config(page_title="Badminton Turniere in der Region", layout="wide")
@@ -139,9 +153,9 @@ FIELD_OPTIONS = [
 st.markdown(
     """
     <style>
-    html, body, [data-testid="stAppViewContainer"] {
-        max-width: 100vw !important;
-        overflow-x: hidden !important;
+    /* Sicheres Clipping ohne Whitescreen-Repaint-Bug auf Mobilgeräten */
+    [data-testid="stAppViewContainer"] {
+        overflow-x: clip !important;
     }
 
     button[data-testid="stTextInput-VisibilityButton"] { display: none !important; }
@@ -153,7 +167,7 @@ st.markdown(
     details.status-tag summary::-webkit-details-marker { display: none; }
     details.status-tag .status-content { font-size: 0.95em; padding: 0 10px 8px 10px; cursor: default; }
 
-    .card-inner-container { font-family: 'Inter', -apple-system, sans-serif; }
+    .card-inner-container { font-family: 'Inter', -apple-system, sans-serif; width: 100%; box-sizing: border-box; }
     
     .js-plotly-plot .plotly, .js-plotly-plot .gl-container, .user-select-none.svg-container {
         touch-action: pan-y !important;
@@ -184,7 +198,8 @@ st.markdown(
     div[data-testid="stHorizontalBlock"] {
         align-items: flex-start !important;
     }
-    div[data-testid="column"]:has(div[data-testid="stImage"]) {
+    div[data-testid="column"]:has(div[data-testid="stImage"]),
+    div[data-testid="stColumn"]:has(div[data-testid="stImage"]) {
         display: flex !important;
         flex-direction: column !important;
         justify-content: flex-start !important;
@@ -195,11 +210,13 @@ st.markdown(
         margin-bottom: auto !important;
     }
 
+    /* Login-Zeile: Kompatibel mit Streamlit column & stColumn, immer komplett im Sichtfeld */
     div[data-testid="stHorizontalBlock"]:has(.login-row-marker) {
         align-items: center !important;
         margin-bottom: 8px !important;
         max-width: 100% !important;
-        overflow-x: hidden !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
     }
     @media (max-width: 768px) {
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) {
@@ -208,42 +225,48 @@ st.markdown(
             flex-wrap: nowrap !important;
             justify-content: flex-end !important;
             width: 100% !important;
-            box-sizing: border-box !important;
+            gap: 0 !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div[data-testid="column"]:first-child {
+        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div:first-child {
             display: none !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div[data-testid="column"]:last-child {
+        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div:last-child {
             width: 100% !important;
-            max-width: 220px !important;
-            margin-left: auto !important;
+            max-width: 100% !important;
+            flex: 1 1 100% !important;
+            min-width: 0 !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] {
             display: flex !important;
             flex-direction: row !important;
             flex-wrap: nowrap !important;
             align-items: center !important;
-            gap: 4px !important;
+            gap: 8px !important;
             width: 100% !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:first-child {
-            flex: 1 1 65% !important;
+        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] > div:first-child {
+            flex: 1 1 auto !important;
             min-width: 0 !important;
+            width: auto !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] > div[data-testid="column"]:last-child {
-            flex: 0 0 65px !important;
-            min-width: 60px !important;
+        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] > div:last-child {
+            flex: 0 0 88px !important;
+            min-width: 88px !important;
+            max-width: 88px !important;
+            width: 88px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) input {
-            font-size: 0.78rem !important;
-            padding: 3px 6px !important;
-            height: 32px !important;
+            font-size: 0.85rem !important;
+            padding: 4px 10px !important;
+            height: 36px !important;
             box-sizing: border-box !important;
+            width: 100% !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) button {
-            font-size: 0.78rem !important;
-            padding: 3px 6px !important;
-            height: 32px !important;
+            font-size: 0.85rem !important;
+            padding: 4px 10px !important;
+            height: 36px !important;
+            min-height: 36px !important;
             width: 100% !important;
             white-space: nowrap !important;
             box-sizing: border-box !important;
@@ -289,40 +312,16 @@ st.markdown(
         .main .block-container {
             padding-bottom: 95px !important;
             max-width: 100% !important;
-            overflow-x: hidden !important;
         }
 
-        div[data-testid="stHorizontalBlock"]:has(.zeit-mobile-anchor) {
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            overflow-x: auto !important;
-            scroll-snap-type: x mandatory !important;
-            -webkit-overflow-scrolling: touch !important;
-            gap: 12px !important;
-            padding: 4px 2px 14px 2px !important;
-            width: 100% !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.zeit-mobile-anchor)::-webkit-scrollbar {
-            display: none !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.zeit-mobile-anchor) > div[data-testid="column"] {
-            width: 100% !important;
-            min-width: 100% !important;
-            max-width: 100% !important;
-            flex: 0 0 100% !important;
-            scroll-snap-align: start !important;
-            scroll-snap-stop: always !important;
-            box-sizing: border-box !important;
-        }
-        .carousel-hint-text {
-            display: flex !important;
-            justify-content: center;
-            align-items: center;
-            font-size: 0.72rem;
-            color: #64748b;
-            margin-top: 2px;
-            margin-bottom: 8px;
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-hotspot-container),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-opponents-container),
+        div[data-testid="stContainer"]:has(.zeit-chart-container),
+        div[data-testid="stContainer"]:has(.zeit-hotspot-container),
+        div[data-testid="stContainer"]:has(.zeit-opponents-container) {
+            min-height: auto !important;
+            margin-bottom: 10px !important;
         }
     }
 
@@ -345,9 +344,6 @@ st.markdown(
             border: none !important;
         }
         div[data-baseweb="tab-highlight"], div[data-baseweb="tab-border"] {
-            display: none !important;
-        }
-        .carousel-hint-text {
             display: none !important;
         }
     }
@@ -491,11 +487,8 @@ st.markdown(
     .org-badge { background-color: #ecfeff; color: #0891b2; }
     .date-badge { background-color: #f5f3ff; color: #6d28d9; }
     
-    .discipline-container { display: flex; gap: 12px; margin-top: 10px; margin-bottom: 10px; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; align-items: stretch; }
-    .discipline-container::-webkit-scrollbar { display: none; }
-    .discipline-container { -ms-overflow-style: none; scrollbar-width: none; }
-
-    .discipline-card { flex: 0 1 calc(33.333% - 8px); scroll-snap-align: start; min-width: 140px; background-color: #ffffff !important; border: 1.5px dashed #cbd5e1 !important; border-radius: 8px; padding: 12px; text-align: center; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; min-height: 140px; transition: all 0.2s ease-in-out; }
+    .discipline-container { display: flex; gap: 10px; margin-top: 10px; margin-bottom: 10px; flex-wrap: wrap; align-items: stretch; }
+    .discipline-card { flex: 1 1 calc(33.333% - 8px); min-width: 110px; background-color: #ffffff !important; border: 1.5px dashed #cbd5e1 !important; border-radius: 8px; padding: 10px 8px; text-align: center; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; min-height: 125px; transition: all 0.2s ease-in-out; }
     .discipline-card:hover { border-color: #94a3b8 !important; background-color: #fafafa !important; transform: translateY(-1px); }
     
     .discipline-card.active-registered { border: 2.5px solid #16a34a !important; background-color: #dcfce7 !important; box-shadow: 0 4px 12px rgba(22, 163, 74, 0.25) !important; opacity: 1 !important; }
@@ -523,9 +516,55 @@ st.markdown(
     .discipline-title { font-weight: 700; font-size: 0.8rem; color: #1e293b; text-transform: uppercase; letter-spacing: 0.3px; }
     .discipline-day { font-size: 0.75rem; color: #475569; font-weight: 700; margin-bottom: 6px; background-color: #e2e8f0; padding: 4px 8px; border-radius: 4px; display: inline-block; line-height: 1.25; }
     .discipline-day.tba-day { background-color: #f1f5f9 !important; color: #94a3b8 !important; border: 1px dashed #cbd5e1; }
-    .discipline-status { font-size: 0.75rem; color: #64748b; }
+    .discipline-status { font-size: 0.75rem; color: #64748b; word-break: break-word; }
     .discipline-status a { color: #15803d; text-decoration: underline; font-weight: 600; }
     .discipline-status.registered { color: #15803d; font-weight: bold; }
+
+    /* Gegnerscouting: Komplett mobil-optimiert ohne horizontales Scrollen */
+    .scouting-team-card {
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 7px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .scouting-team-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-bottom: 5px;
+        margin-bottom: 5px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .scouting-player-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 0;
+    }
+    .scouting-player-info {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .scouting-player-stats {
+        display: flex;
+        gap: 5px;
+        flex-shrink: 0;
+        align-items: center;
+    }
+    .scouting-stat-pill {
+        font-size: 0.72rem;
+        padding: 2px 6px;
+        border-radius: 4px;
+        white-space: nowrap;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        color: #cbd5e1;
+    }
     </style>
     """,
     unsafe_allow_html=True
@@ -545,7 +584,7 @@ with col_login:
                 st.session_state['secret_login'] = ""
             st.rerun()
     else:
-        c_pwd, c_btn = st.columns([1.6, 1], gap="small")
+        c_pwd, c_btn = st.columns([1.8, 1], gap="small")
         with c_pwd:
             admin_password = st.text_input("", type="password", label_visibility="collapsed", placeholder="Passwort", key="secret_login")
         with c_btn:
@@ -570,12 +609,9 @@ st.write(f"Auf dieser Seite findet ihr alle Seniorenturniere {cur_y} / {cur_y + 
 def get_last_update_str():
     if "last_update_override" in st.session_state:
         return st.session_state["last_update_override"]
-    try:
-        up_data = load_gist_file(LAST_UPDATE_FILE)
-        if isinstance(up_data, dict) and "timestamp" in up_data:
-            return up_data["timestamp"]
-    except Exception:
-        pass
+    cached_ts = load_last_update_cached()
+    if cached_ts:
+        return cached_ts
     if os.path.exists(DB_FILE):
         try:
             last_modified = os.path.getmtime(DB_FILE)
@@ -831,7 +867,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                     he_status_class = "conflict"
                     he_class = "has-conflict"
     
-    # --- DOPPEL (MIT SAUBEREN BUGFIXES FÜR STATUS-KLASSEN) ---
+    # --- DOPPEL ---
     hd_class = "active-registered" if reg_hd else ""
     hd_status_class = "registered" if reg_hd else ""
     hd_icon = "👥"
@@ -881,7 +917,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                     hd_status_class = "conflict"
                     hd_class = "has-conflict"
 
-    # --- MIXED (MIT SAUBEREN BUGFIXES FÜR STATUS-KLASSEN) ---
+    # --- MIXED ---
     mx_class = "active-registered" if reg_mx else ""
     mx_status_class = "registered" if reg_mx else ""
     mx_icon = "👥"
@@ -1034,7 +1070,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </div>
         """
 
-    # --- GEGNER-SCOUTING: MOBIL-OPTIMIERT & KOMPAKT (OHNE PFEILE, SPIELER+VEREIN IN EINER ZELLE) ---
+    # --- GEGNER-SCOUTING: RESPONSIVE TEAM-KARTEN (KEIN HORIZONTALES SCROLLEN AUF DEM SMARTPHONE) ---
     analysis = item.get('field_analysis', {})
     scouting_html = ""
     
@@ -1043,7 +1079,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         t_count = analysis.get("teams_count", len(analysis.get("teams", [])))
         teams = analysis.get("teams", [])
         
-        team_rows = []
+        team_cards = []
         for team_idx, t in enumerate(teams):
             d_badge = str(t.get('danger_badge') or "⚪ Unbekannt")
             is_mine = bool(t.get('is_my_team', False))
@@ -1056,91 +1092,76 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             elif "🟡" in d_badge: danger_color = "#fde047"
             
             seed_val = str(t.get('seed', '')).strip()
-            seed_disp = f"<strong>[{html.escape(seed_val)}]</strong>" if seed_val else "-"
+            seed_disp = f"Setzplatz [{html.escape(seed_val)}]" if seed_val else "Ungesetzt"
             
             p_list = t.get("players_info", [])
-            rowspan = max(len(p_list), 1)
 
-            # Eigene Paarung hervorheben oder abwechselndes Zeilenmuster
             if is_mine:
-                bg_color = "rgba(56, 189, 248, 0.08)"
+                bg_color = "rgba(56, 189, 248, 0.09)"
                 border_accent = "border-left: 3px solid #38bdf8;"
             else:
-                bg_color = "rgba(255, 255, 255, 0.02)" if team_idx % 2 == 0 else "rgba(255, 255, 255, 0.04)"
+                bg_color = "rgba(255, 255, 255, 0.025)" if team_idx % 2 == 0 else "rgba(255, 255, 255, 0.045)"
                 border_accent = ""
 
-            if p_list:
-                for idx, p in enumerate(p_list):
-                    p_name = html.escape(str(p.get("name", "Unbekannt")))
-                    p_url = p.get("profile_url", "")
-                    is_me = p.get("is_me", False)
-                    
-                    me_badge = ' <span style="font-size:0.68rem; background:#0284c7; color:#fff; padding:1px 5px; border-radius:3px; margin-left:3px;">DU</span>' if is_me else ''
-                    
-                    name_disp = f"<a href='{p_url}' target='_blank' style='color:#f8fafc; font-weight:700;'>{p_name}</a>{me_badge}" if p_url else f"<span style='color:#f8fafc; font-weight:700;'>{p_name}</span>{me_badge}"
-                    
-                    club_txt = html.escape(str(p.get("club", "-")))
-                    c_url = p.get("club_url", "")
-                    club_disp = f"<div style='font-size:0.75rem; color:#94a3b8; margin-top:1px;'><a href='{c_url}' target='_blank' style='color:#94a3b8;'>{club_txt}</a></div>" if c_url else f"<div style='font-size:0.75rem; color:#94a3b8; margin-top:1px;'>{club_txt}</div>"
+            player_rows_html = []
+            for p in p_list:
+                p_name = html.escape(str(p.get("name", "Unbekannt")))
+                p_url = p.get("profile_url", "")
+                is_me = p.get("is_me", False)
+                
+                me_badge = ' <span style="font-size:0.65rem; background:#0284c7; color:#fff; padding:1px 4px; border-radius:3px; margin-left:3px;">DU</span>' if is_me else ''
+                
+                name_disp = f"<a href='{p_url}' target='_blank' style='color:#f8fafc; font-weight:700; text-decoration:none;'>{p_name}</a>{me_badge}" if p_url else f"<span style='color:#f8fafc; font-weight:700;'>{p_name}</span>{me_badge}"
+                
+                club_txt = html.escape(str(p.get("club", "-")))
+                c_url = p.get("club_url", "")
+                club_disp = f"<a href='{c_url}' target='_blank' style='color:#94a3b8; text-decoration:none;'>{club_txt}</a>" if c_url else f"{club_txt}"
 
-                    player_cell = f"{name_disp}{club_disp}"
-                    rec_disp = html.escape(str(p.get("record", "0:0")))
-                    
-                    h2h_str = str(p.get("h2h_str", "-")).strip()
-                    h2h_link = p.get("h2h_link", "")
-                    if h2h_str != "-":
-                        if h2h_link:
-                            h2h_disp = f"<a href='{h2h_link}' target='_blank' style='color:#38bdf8; font-weight:700;' title='Direkten Vergleich öffnen'>{html.escape(h2h_str)}</a>"
-                        else:
-                            h2h_disp = f"<strong style='color:#e2e8f0;'>{html.escape(h2h_str)}</strong>"
+                rec_disp = html.escape(str(p.get("record", "0:0")))
+                
+                h2h_str = str(p.get("h2h_str", "-")).strip()
+                h2h_link = p.get("h2h_link", "")
+                if h2h_str != "-":
+                    if h2h_link:
+                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;' title='Direkten Vergleich öffnen'>H2H {html.escape(h2h_str)}</a>"
                     else:
-                        h2h_disp = "<span style='color:#64748b;'>-</span>"
+                        h2h_pill = f"<span class='scouting-stat-pill' style='color:#e2e8f0; font-weight:700;'>H2H {html.escape(h2h_str)}</span>"
+                else:
+                    h2h_pill = "<span class='scouting-stat-pill' style='color:#64748b;'>H2H -</span>"
 
-                    if idx == 0:
-                        team_rows.append(f"""
-                        <tr style="background: {bg_color}; border-top: 1.5px solid rgba(255, 255, 255, 0.12); font-size: 0.83rem; {border_accent}">
-                            <td style="padding: 6px 8px; vertical-align: middle;">{player_cell}</td>
-                            <td style="padding: 6px 6px; color: #cbd5e1; text-align: center; vertical-align: middle;">{rec_disp}</td>
-                            <td style="padding: 6px 6px; text-align: center; vertical-align: middle;">{h2h_disp}</td>
-                            <td rowspan="{rowspan}" style="padding: 6px 6px; color: #cbd5e1; text-align: center; border-left: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle;">{seed_disp}</td>
-                            <td rowspan="{rowspan}" style="padding: 6px 8px; color: {danger_color}; font-weight: 700; border-left: 1px solid rgba(255, 255, 255, 0.06); vertical-align: middle; white-space: nowrap;">
-                                {html.escape(d_badge)}
-                            </td>
-                        </tr>
-                        """)
-                    else:
-                        team_rows.append(f"""
-                        <tr style="background: {bg_color}; border-top: 1px dashed rgba(255, 255, 255, 0.05); border-bottom: 1.5px solid rgba(255, 255, 255, 0.12); font-size: 0.83rem; {border_accent}">
-                            <td style="padding: 6px 8px; vertical-align: middle;">{player_cell}</td>
-                            <td style="padding: 6px 6px; color: #cbd5e1; text-align: center; vertical-align: middle;">{rec_disp}</td>
-                            <td style="padding: 6px 6px; text-align: center; vertical-align: middle;">{h2h_disp}</td>
-                        </tr>
-                        """)
-            
-        teams_tbody = "".join(team_rows) if team_rows else "<tr><td colspan='5' style='padding:8px; color:#64748b;'>Keine Teams erfasst</td></tr>"
+                player_rows_html.append(f"""
+                <div class="scouting-player-row">
+                    <div class="scouting-player-info">
+                        <div style="font-size: 0.82rem; line-height: 1.25; word-break: break-word;">{name_disp}</div>
+                        <div style="font-size: 0.72rem; color: #94a3b8; line-height: 1.2; word-break: break-word;">{club_disp}</div>
+                    </div>
+                    <div class="scouting-player-stats">
+                        <span class="scouting-stat-pill" title="Karriere-Bilanz">{rec_disp}</span>
+                        {h2h_pill}
+                    </div>
+                </div>
+                """)
+
+            team_cards.append(f"""
+            <div class="scouting-team-card" style="background: {bg_color}; {border_accent}">
+                <div class="scouting-team-header">
+                    <span style="font-size: 0.72rem; font-weight: 700; color: #94a3b8;">{seed_disp}</span>
+                    <span style="font-size: 0.78rem; font-weight: 700; color: {danger_color};">{html.escape(d_badge)}</span>
+                </div>
+                {''.join(player_rows_html)}
+            </div>
+            """)
+
+        teams_content = "".join(team_cards) if team_cards else "<div style='padding:8px; color:#64748b; font-size:0.82rem;'>Keine Teams erfasst</div>"
 
         scouting_html = f"""
-        <details style="background: #141923; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 8px; margin-top: 10px; margin-bottom: 8px; padding: 8px 12px; cursor: pointer;">
-            <summary style="font-size: 0.88rem; font-weight: 700; color: #cbd5e1; outline: none; display: flex; justify-content: space-between; align-items: center; user-select: none;">
+        <details style="background: #141923; border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 8px; margin-top: 10px; margin-bottom: 8px; padding: 8px 10px; cursor: pointer;">
+            <summary style="font-size: 0.86rem; font-weight: 700; color: #cbd5e1; outline: none; display: flex; justify-content: space-between; align-items: center; user-select: none;">
                 <span>Gegner-Scouting: {ev_name} ({t_count} Teams)</span>
-                <span style="font-size: 0.88rem; color: #cbd5e1; font-weight: 700;">▾</span>
+                <span style="font-size: 0.86rem; color: #cbd5e1; font-weight: 700; flex-shrink: 0; margin-left: 8px;">▾</span>
             </summary>
-            
-            <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); overflow-x: auto;">
-                <table style="width: 100%; border-collapse: collapse; text-align: left; font-family: 'Inter', sans-serif;">
-                    <thead>
-                        <tr style="border-bottom: 1.5px solid rgba(255, 255, 255, 0.15); font-size: 0.74rem; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.5px;">
-                            <th style="padding: 6px 8px;">Spieler & Verein</th>
-                            <th style="padding: 6px 6px; text-align: center;">Bilanz</th>
-                            <th style="padding: 6px 6px; text-align: center;">H2H</th>
-                            <th style="padding: 6px 6px; text-align: center;" title="Setzplatz">#</th>
-                            <th style="padding: 6px 8px;">Einstufung</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {teams_tbody}
-                    </tbody>
-                </table>
+            <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+                {teams_content}
             </div>
         </details>
         """
@@ -1192,7 +1213,6 @@ def render_season_chart(df, today):
         title = row.get('title', 'Turnier')
         city = row.get('city', '')
         
-        # Einzel
         p_he = row.get('placement_he', '').strip()
         f_he = row.get('field_he', '').strip()
         if p_he and p_he != "-- Keine Angabe --":
@@ -1202,7 +1222,6 @@ def render_season_chart(df, today):
                 "field": f_he if f_he != "-- Feld wählen --" else "", "partner": ""
             })
             
-        # Doppel
         p_hd = row.get('placement_hd', '').strip()
         f_hd = row.get('field_hd', '').strip()
         if p_hd and p_hd != "-- Keine Angabe --":
@@ -1212,7 +1231,6 @@ def render_season_chart(df, today):
                 "field": f_hd if f_hd != "-- Feld wählen --" else "", "partner": row.get('partner_hd', '').strip()
             })
             
-        # Mixed
         p_mx = row.get('placement_mx', '').strip()
         f_mx = row.get('field_mx', '').strip()
         if p_mx and p_mx != "-- Keine Angabe --":
@@ -1384,7 +1402,7 @@ def render_season_chart(df, today):
     )
 
 
-# --- HORIZONTALE ZEIT-STYLE BALKEN (VOLLE LÄNGE, KEIN INNERES SCROLLEN) ---
+# --- HORIZONTALE ZEIT-STYLE BALKEN ---
 def render_city_hotspots(df, today):
     df_played = get_played_tournaments(df, today)
     total_played = len(df_played)
@@ -1475,7 +1493,7 @@ def render_city_hotspots(df, today):
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- NEUE KACHEL: LIEBLINGSGEGNER & ANGSTGEGNER (TOP 5 / FLOP 5) ---
+# --- KACHEL: LIEBLINGSGEGNER & ANGSTGEGNER (TOP 5 / FLOP 5) ---
 def render_opponents_stats():
     opp_history = load_opponents_data()
     if not opp_history:
@@ -1503,12 +1521,10 @@ def render_opponents_stats():
         st.info("Keine Begegnungen im Match-Archiv gefunden.")
         return
 
-    # Lieblingsgegner: Meiste Siege gegen den Gegner (mind. 1 Sieg)
     favs = [o for o in opp_stats if o["wins"] > 0]
     favs.sort(key=lambda x: (x["wins"], x["diff"], x["win_ratio"]), reverse=True)
     favs = favs[:5]
 
-    # Angstgegner: Meiste Niederlagen gegen den Gegner (mind. 1 Niederlage)
     nemeses = [o for o in opp_stats if o["losses"] > 0]
     nemeses.sort(key=lambda x: (x["losses"], -x["diff"], -x["win_ratio"]), reverse=True)
     nemeses = nemeses[:5]
@@ -1588,6 +1604,8 @@ def render_admin_editor(item, full_data, is_past=False):
         if save_note:
             if val_notes != item.get('notes', ''):
                 full_data[t_id]['notes'] = val_notes
+                if sync_single_tournament_to_gcal:
+                    sync_single_tournament_to_gcal(full_data[t_id])
                 save_tournaments_data(DB_FILE, full_data)
                 st.toast("Notiz gespeichert!", icon="💾")
                 st.rerun()
@@ -1663,7 +1681,10 @@ def render_admin_editor(item, full_data, is_past=False):
                 full_data[t_id]['field_hd'] = val_f_hd if val_f_hd != "-- Feld wählen --" else ""
                 full_data[t_id]['placement_mx'] = val_p_mx_res if val_p_mx_res != "-- Keine Angabe --" else ""
                 full_data[t_id]['field_mx'] = val_f_mx if val_f_mx != "-- Feld wählen --" else ""
-                
+
+                if sync_single_tournament_to_gcal:
+                    sync_single_tournament_to_gcal(full_data[t_id])
+
                 save_tournaments_data(DB_FILE, full_data)
                 st.success("Korrekturen erfolgreich gespeichert!")
                 st.rerun()
@@ -1673,12 +1694,13 @@ def render_admin_editor(item, full_data, is_past=False):
 data = None
 db_error_msg = None
 
-try:
-    data = load_tournaments_data(DB_FILE)
-except DatabaseConnectionError as e:
-    db_error_msg = str(e)
-except Exception as e:
-    db_error_msg = f"Unerwarteter Fehler: {e}"
+with st.spinner("Lade Turnierdaten..."):
+    try:
+        data = load_tournaments_data(DB_FILE)
+    except DatabaseConnectionError as e:
+        db_error_msg = str(e)
+    except Exception as e:
+        db_error_msg = f"Unerwarteter Fehler: {e}"
 
 if db_error_msg:
     st.error(
@@ -1879,10 +1901,7 @@ elif data is not None:
                             "disc": disc_info["name"], "city": r_city, "title": r_title, "partner": disc_info["partner"]
                         })
 
-        try:
-            today = datetime.date.today()
-        except Exception:
-            today = datetime.date.today()
+        today = datetime.date.today()
 
         df_upcoming = df[df['End_Date_Obj'] >= today].copy()
         df_upcoming = df_upcoming.sort_values(by='Start_Date_Obj', ascending=True)
@@ -2001,9 +2020,10 @@ elif data is not None:
             st.write("")
             st.write("")
 
-            # Vergangene Turniere
+            # Vergangene Turniere (Lazy-Render über Toggle -> verhindert Whitescreen beim Reload)
             st.subheader(f"🕰️ Vergangene Turniere ({len(df_past)})")
-            with st.expander("Vergangene Turniere anzeigen", expanded=False):
+            show_past = st.toggle("Vergangene Turniere anzeigen", value=bool(search_query), key="show_past_toggle")
+            if show_past:
                 if not df_past.empty:
                     current_month_str = ""
                     for idx, item in df_past.iterrows():
@@ -2039,15 +2059,12 @@ elif data is not None:
                     st.info("Keine vergangenen Turniere gefunden.")
 
         with tab_analyse:
-            st.markdown('<div class="carousel-hint-text">⟵ Wischen zum Wechseln (Formkurve / Austragungsorte) ⟶</div>', unsafe_allow_html=True)
             col_chart_box, col_hotspot_box = st.columns(2)
             with col_chart_box:
-                st.markdown('<div class="zeit-mobile-anchor"></div>', unsafe_allow_html=True)
                 with st.container(border=True):
                     st.markdown('<div class="zeit-chart-container"></div>', unsafe_allow_html=True)
                     render_season_chart(df, today)
             with col_hotspot_box:
-                st.markdown('<div class="zeit-mobile-anchor"></div>', unsafe_allow_html=True)
                 with st.container(border=True):
                     st.markdown('<div class="zeit-hotspot-container"></div>', unsafe_allow_html=True)
                     render_city_hotspots(df, today)

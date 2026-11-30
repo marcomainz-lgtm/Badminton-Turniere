@@ -1,14 +1,26 @@
 import os
 import json
 import re
+import time
+import hashlib
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
+from requests.adapters import HTTPAdapter
 from bs4 import BeautifulSoup
 import urllib.parse
 from gist_db import load_gist_file, save_gist_file
 import datetime
 from zoneinfo import ZoneInfo
 
-NTFY_TOPIC = "my_badminton_tournaments_40764_v2" 
+try:
+    from google.oauth2 import service_account
+    from googleapiclient.discovery import build
+    GCAL_AVAILABLE = True
+except ImportError:
+    GCAL_AVAILABLE = False
+
+NTFY_TOPIC = "my_badminton_tournaments_40764_v2"
 DB_FILE = "known_tournaments.json"
 OPPONENTS_FILE = "opponent_history.json"
 PLAYER_RECORDS_FILE = "player_records.json"
@@ -45,6 +57,15 @@ IGNORE_OPPONENT_WORDS = {
 }
 
 
+def parse_date_safe(date_str):
+    if not date_str:
+        return None
+    try:
+        return datetime.datetime.strptime(str(date_str).strip(), "%d.%m.%Y").date()
+    except Exception:
+        return None
+
+
 def clean_player_name(raw_name):
     if not raw_name:
         return ""
@@ -70,7 +91,7 @@ def is_youth_tournament(title, tag_parts):
             return True
     if re.search(r'\b[uU]\d{1,2}\b', title):
         return True
-    youth_keywords = ['junior', 'kids', 'küken', 'schüler', 'jugend', 'nachwuchs', 'mini-cup']
+    youth_keywords = ['junior', 'kids', 'küken', 'schüler', 'jugend', 'nachwuchs', 'mini-cup', 'newcomer']
     if any(kw in title.lower() for kw in youth_keywords):
         return True
     return False
@@ -85,6 +106,9 @@ def get_headers():
 
 def init_session():
     session = requests.Session()
+    adapter = HTTPAdapter(pool_connections=30, pool_maxsize=30)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
     headers = get_headers()
     try:
         post_data = {
@@ -104,7 +128,7 @@ def get_tournament_description(session, tournament_url):
         if match:
             tournament_url = f"https://dbv.turnier.de/tournament/{match.group(1).upper()}"
         
-        r = session.get(tournament_url, headers=get_headers(), timeout=12)
+        r = session.get(tournament_url, headers=get_headers(), timeout=10)
         if r.status_code == 200:
             soup = BeautifulSoup(r.content, 'html.parser')
             alert_box = soup.find(class_=re.compile(r'alert--info|alert__body|alert'))
@@ -185,13 +209,25 @@ def clean_badminton_scores(text, won):
     return ", ".join(valid_sets[:3])
 
 
-def fetch_player_profile_details(session, player_name, tournament_id=None, tournament_player_id=None, cache=None):
+def fetch_player_profile_details(session, player_name, tournament_id=None, tournament_player_id=None, cache=None, cache_lock=None):
     if cache is None:
         cache = {}
-        
+
     c_name = clean_player_name(player_name)
-    if c_name in cache and isinstance(cache[c_name], dict) and cache[c_name].get("record") not in ["0:0", "-", ""]:
-        return cache[c_name]
+    now_ts = time.time()
+
+    if cache_lock:
+        with cache_lock:
+            cached = cache.get(c_name)
+    else:
+        cached = cache.get(c_name)
+
+    if isinstance(cached, dict):
+        fetched_at = cached.get("_fetched_at", 0)
+        has_valid_record = cached.get("record") not in ["0:0", "-", ""]
+        # Gecachte Profile (auch "0:0") für 7 Tage wiederverwenden -> vermeidet wiederholte 3-fach Requests
+        if has_valid_record or (now_ts - fetched_at) < 7 * 86400:
+            return cached
 
     known_profiles = {
         "Michael Hansen": "https://dbv.turnier.de/player-profile/E3A6AB74-B6AB-4D7D-9F06-D0C75DCCA67C",
@@ -203,7 +239,7 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
     if not profile_url and tournament_id and tournament_player_id:
         try:
             t_p_url = f"https://dbv.turnier.de/tournament/{tournament_id}/player/{tournament_player_id}"
-            r_tp = session.get(t_p_url, headers=get_headers(), timeout=8)
+            r_tp = session.get(t_p_url, headers=get_headers(), timeout=7)
             if r_tp.status_code == 200:
                 soup_tp = BeautifulSoup(r_tp.content, 'html.parser')
                 prof_a = soup_tp.find('a', href=re.compile(r'/player/[0-9a-fA-F-]+/[A-Za-z0-9_=+-]+', re.I))
@@ -217,7 +253,7 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
             search_url = "https://dbv.turnier.de/find/player/DoSearch"
             post_headers = {**get_headers(), 'X-Requested-With': 'XMLHttpRequest', 'Referer': 'https://dbv.turnier.de/find/player'}
             payload = {'Query': c_name, 'SportID': '2', 'Page': '1'}
-            r_s = session.post(search_url, data=payload, headers=post_headers, timeout=8)
+            r_s = session.post(search_url, data=payload, headers=post_headers, timeout=7)
             if r_s.status_code == 200:
                 soup_s = BeautifulSoup(r_s.content, 'html.parser')
                 parts = [p.lower() for p in c_name.split() if len(p) >= 2]
@@ -237,7 +273,7 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
 
     if profile_url:
         try:
-            r = session.get(profile_url, headers=get_headers(), timeout=8)
+            r = session.get(profile_url, headers=get_headers(), timeout=7)
             if r.status_code == 200:
                 profile_url = r.url
 
@@ -280,9 +316,14 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
         "club_url": club_url,
         "profile_url": profile_url or "",
         "member_id": member_id,
-        "league_tier": detected_tier
+        "league_tier": detected_tier,
+        "_fetched_at": time.time()
     }
-    cache[c_name] = details
+    if cache_lock:
+        with cache_lock:
+            cache[c_name] = details
+    else:
+        cache[c_name] = details
     return details
 
 
@@ -469,32 +510,48 @@ def evaluate_single_player(details, h2h_matches):
     return "🟡 Schlagbar", 45
 
 
-def check_player_subpages(session, t_id, existing_entry, opp_history=None, player_records=None):
+def check_player_subpages(session, t_id, existing_entry, opp_history=None, player_records=None, player_cache_lock=None, today=None):
     if not opp_history or not isinstance(opp_history, dict):
         opp_history = {}
     if player_records is None:
         player_records = {}
-        
+    if today is None:
+        today = datetime.date.today()
+
     updates = {}
     headers = get_headers()
     
     events_url = f"https://dbv.turnier.de/sport/events.aspx?id={t_id}"
     try:
-        r_events = session.get(events_url, headers=headers, timeout=10)
+        r_events = session.get(events_url, headers=headers, timeout=9)
         if r_events.status_code == 200 and 'cookiewall' not in r_events.url:
             soup_all = BeautifulSoup(r_events.content, 'html.parser')
             event_links = soup_all.find_all('a', href=lambda h: h and 'event.aspx' in h)
             
+            valid_events = []
             for a_el in event_links:
                 event_name = a_el.get_text().strip()
                 if event_name.startswith(('DD', 'DE', 'Damendoppel', 'Dameneinzel')):
                     continue
-                
                 ev_href = a_el.get('href')
                 full_ev_url = urllib.parse.urljoin("https://dbv.turnier.de/sport/", ev_href)
-                
-                r_ev = session.get(full_ev_url, headers=headers, timeout=8)
-                if r_ev.status_code == 200 and any(p.search(r_ev.text) for p in PLAYER_CONFIG["patterns"]):
+                valid_events.append((event_name, full_ev_url))
+
+            def fetch_ev(ev_tuple):
+                ev_name, ev_url = ev_tuple
+                try:
+                    resp = session.get(ev_url, headers=headers, timeout=8)
+                    return ev_name, resp
+                except Exception:
+                    return ev_name, None
+
+            ev_responses = []
+            if valid_events:
+                with ThreadPoolExecutor(max_workers=min(5, len(valid_events))) as ev_pool:
+                    ev_responses = list(ev_pool.map(fetch_ev, valid_events))
+
+            for event_name, r_ev in ev_responses:
+                if r_ev and r_ev.status_code == 200 and any(p.search(r_ev.text) for p in PLAYER_CONFIG["patterns"]):
                     updates["registered"] = True
                     field_name = extract_field_name(event_name)
                     soup_ev = BeautifulSoup(r_ev.content, 'html.parser')
@@ -580,7 +637,25 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                                     "is_my_team": is_my_team
                                 })
 
-                    # 3. Details, Profile & H2H pro Spieler ermitteln
+                    # 3. Details, Profile & H2H pro Spieler ermitteln (parallel vorladen)
+                    unique_players_to_fetch = {}
+                    for t_item in raw_teams:
+                        for p_obj in t_item["players"]:
+                            if p_obj["name"] not in unique_players_to_fetch:
+                                unique_players_to_fetch[p_obj["name"]] = p_obj["pid"]
+
+                    fetched_profiles = {}
+                    if unique_players_to_fetch:
+                        def _load_prof(item):
+                            p_n, p_id = item
+                            return p_n, fetch_player_profile_details(
+                                session, p_n, tournament_id=t_id, tournament_player_id=p_id,
+                                cache=player_records, cache_lock=player_cache_lock
+                            )
+                        with ThreadPoolExecutor(max_workers=6) as p_pool:
+                            for p_n, p_det in p_pool.map(_load_prof, unique_players_to_fetch.items()):
+                                fetched_profiles[p_n] = p_det
+
                     scored_teams = []
                     overall_h2h_wins = 0
                     overall_h2h_losses = 0
@@ -595,16 +670,8 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
 
                         for p_obj in t_item["players"]:
                             p_name = p_obj["name"]
-                            p_pid = p_obj["pid"]
                             is_marco = any(pat.search(p_name) for pat in PLAYER_CONFIG["patterns"])
-                            
-                            p_details = fetch_player_profile_details(
-                                session, 
-                                p_name, 
-                                tournament_id=t_id, 
-                                tournament_player_id=p_pid, 
-                                cache=player_records
-                            )
+                            p_details = fetched_profiles.get(p_name, {})
                             
                             p_h2h = opp_history.get(p_name, []) if not is_marco else []
                             p_w = sum(1 for m in p_h2h if m["won"])
@@ -684,7 +751,6 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                             "is_my_team": is_mine
                         })
 
-                    # Sortierung: Primär nach Setzplatz (1, 2, 3/4...), ungesetzte danach
                     def get_seed_rank(seed_val):
                         s = str(seed_val).strip()
                         if not s:
@@ -694,7 +760,6 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
 
                     scored_teams.sort(key=lambda t: (get_seed_rank(t.get("seed", "")), -t.get("threat_score", 0)))
 
-                    # 1 Top-Favorit (sofern nicht das eigene Team)
                     for st in scored_teams:
                         if not st["is_my_team"] and (st["threat_score"] >= 45 or st["seed"] in ["1", "2"]):
                             st["danger_badge"] = "👑 Top-Favorit"
@@ -761,27 +826,29 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
     except Exception as e:
         print(f"Fehler bei Konkurrenz-Prüfung ({t_id}): {e}")
 
-    # Treppchenplätze / Winners
-    winners_url = f"https://dbv.turnier.de/sport/winners.aspx?id={t_id}"
-    try:
-        r_win = session.get(winners_url, headers=headers, timeout=8)
-        if r_win.status_code == 200 and any(p.search(r_win.text) for p in PLAYER_CONFIG["patterns"]):
-            soup_win = BeautifulSoup(r_win.content, 'html.parser')
-            for table in soup_win.find_all('table'):
-                t_text = table.get_text()
-                if any(p.search(t_text) for p in PLAYER_CONFIG["patterns"]):
-                    disc_key = "hd"
-                    if re.search(r'\b(Einzel|HE|MS)\b', t_text, re.I): disc_key = "he"
-                    elif re.search(r'\b(Mixed|MX|XD)\b', t_text, re.I): disc_key = "mx"
+    # Treppchenplätze / Winners NUR prüfen, wenn das Turnier bereits begonnen hat oder läuft
+    s_dt = parse_date_safe(existing_entry.get("start_date"))
+    if s_dt is None or s_dt <= today:
+        winners_url = f"https://dbv.turnier.de/sport/winners.aspx?id={t_id}"
+        try:
+            r_win = session.get(winners_url, headers=headers, timeout=8)
+            if r_win.status_code == 200 and any(p.search(r_win.text) for p in PLAYER_CONFIG["patterns"]):
+                soup_win = BeautifulSoup(r_win.content, 'html.parser')
+                for table in soup_win.find_all('table'):
+                    t_text = table.get_text()
+                    if any(p.search(t_text) for p in PLAYER_CONFIG["patterns"]):
+                        disc_key = "hd"
+                        if re.search(r'\b(Einzel|HE|MS)\b', t_text, re.I): disc_key = "he"
+                        elif re.search(r'\b(Mixed|MX|XD)\b', t_text, re.I): disc_key = "mx"
 
-                    for row in table.find_all('tr'):
-                        row_t = row.get_text()
-                        if any(p.search(row_t) for p in PLAYER_CONFIG["patterns"]):
-                            if re.search(r'\b1\b|Winner|Sieger', row_t, re.I): updates[f"placement_{disc_key}"] = "🥇 1. Platz"
-                            elif re.search(r'\b2\b|Runner|Zweiter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥈 2. Platz"
-                            elif re.search(r'\b3\b|3/4|Semi|Dritter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥉 3. Platz"
-    except Exception as e:
-        print(f"Fehler bei Winners-Prüfung ({t_id}): {e}")
+                        for row in table.find_all('tr'):
+                            row_t = row.get_text()
+                            if any(p.search(row_t) for p in PLAYER_CONFIG["patterns"]):
+                                if re.search(r'\b1\b|Winner|Sieger', row_t, re.I): updates[f"placement_{disc_key}"] = "🥇 1. Platz"
+                                elif re.search(r'\b2\b|Runner|Zweiter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥈 2. Platz"
+                                elif re.search(r'\b3\b|3/4|Semi|Dritter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥉 3. Platz"
+        except Exception as e:
+            print(f"Fehler bei Winners-Prüfung ({t_id}): {e}")
 
     return updates
 
@@ -800,8 +867,8 @@ def scrape_tournaments(s):
     max_pages = 25
 
     today = datetime.date.today()
-    # DELTA-LOAD: Scrapt ab 01.11.2026 bis Ende 2027
-    start_filter = "2026-11-01T00:00"
+    # Rollendes 30-Tage-Delta-Load bis Ende nächstes Jahr
+    start_filter = (today - datetime.timedelta(days=30)).strftime("%Y-%m-%dT00:00")
     end_filter = f"{max(today.year + 1, 2027)}-12-31T23:59"
 
     while page <= max_pages:
@@ -948,6 +1015,181 @@ def scrape_tournaments(s):
     return tournaments
 
 
+# --- GOOGLE KALENDER INTEGRATION ---
+def get_gcal_config():
+    creds_raw = os.environ.get("GOOGLE_CALENDAR_CREDENTIALS") or os.environ.get("GCP_SERVICE_ACCOUNT") or ""
+    cal_id = os.environ.get("GOOGLE_CALENDAR_ID") or os.environ.get("GCAL_ID") or ""
+    sync_mode = os.environ.get("GCAL_SYNC_MODE", "all").lower()
+
+    try:
+        import streamlit as st
+        if not creds_raw:
+            if "google_calendar_credentials" in st.secrets:
+                creds_raw = st.secrets["google_calendar_credentials"]
+            elif "gcp_service_account" in st.secrets:
+                creds_raw = dict(st.secrets["gcp_service_account"])
+        if not cal_id:
+            cal_id = st.secrets.get("google_calendar_id", "") or st.secrets.get("gcal_id", "")
+        if "gcal_sync_mode" in st.secrets:
+            sync_mode = str(st.secrets["gcal_sync_mode"]).lower()
+    except Exception:
+        pass
+
+    return creds_raw, cal_id, sync_mode
+
+
+def get_gcal_service():
+    if not GCAL_AVAILABLE:
+        return None, None, "all", "Pakete 'google-api-python-client' / 'google-auth' nicht installiert."
+
+    creds_raw, cal_id, sync_mode = get_gcal_config()
+    if not creds_raw or not cal_id:
+        return None, None, sync_mode, "Zugangsdaten fehlen (GOOGLE_CALENDAR_CREDENTIALS / GOOGLE_CALENDAR_ID)."
+
+    try:
+        scopes = ["https://www.googleapis.com/auth/calendar"]
+        if isinstance(creds_raw, dict):
+            credentials = service_account.Credentials.from_service_account_info(creds_raw, scopes=scopes)
+        elif isinstance(creds_raw, str) and creds_raw.strip().startswith("{"):
+            credentials = service_account.Credentials.from_service_account_info(json.loads(creds_raw), scopes=scopes)
+        elif isinstance(creds_raw, str) and os.path.exists(creds_raw):
+            credentials = service_account.Credentials.from_service_account_file(creds_raw, scopes=scopes)
+        else:
+            return None, None, sync_mode, "Ungültiges Format für Google-Credentials."
+
+        service = build("calendar", "v3", credentials=credentials, cache_discovery=False)
+        return service, cal_id, sync_mode, None
+    except Exception as e:
+        return None, None, sync_mode, f"Google Kalender Auth-Fehler: {e}"
+
+
+def build_gcal_event_body(t_item):
+    s_dt = parse_date_safe(t_item.get("start_date"))
+    e_dt = parse_date_safe(t_item.get("end_date")) or s_dt
+    if not s_dt:
+        return None
+
+    is_reg = bool(t_item.get("registered", False))
+    reg_parts = []
+    if t_item.get("reg_he"):
+        d = f" ({t_item.get('day_he')})" if t_item.get("day_he") else ""
+        reg_parts.append(f"Einzel{d}")
+    if t_item.get("reg_hd"):
+        p = f" mit {t_item.get('partner_hd')}" if t_item.get("partner_hd") else ""
+        d = f" ({t_item.get('day_hd')})" if t_item.get("day_hd") else ""
+        reg_parts.append(f"Doppel{p}{d}")
+    if t_item.get("reg_mx"):
+        p = f" mit {t_item.get('partner_mx')}" if t_item.get("partner_mx") else ""
+        d = f" ({t_item.get('day_mx')})" if t_item.get("day_mx") else ""
+        reg_parts.append(f"Mixed{p}{d}")
+
+    prefix = "✅ 🏸 " if is_reg else "🏸 "
+    summary = f"{prefix}{t_item.get('title', 'Badminton Turnier')}"
+
+    city = str(t_item.get("city", "")).strip()
+    location = city if city and city != "Unbekannt" else ""
+
+    desc_lines = [f"Turnierseite: {t_item.get('link', '')}"]
+    if t_item.get("organizer") and t_item.get("organizer") != "Unbekannt":
+        desc_lines.append(f"Ausrichter: {t_item['organizer']}")
+    if t_item.get("distance") is not None:
+        desc_lines.append(f"Entfernung: {t_item['distance']} km")
+    if t_item.get("deadline"):
+        desc_lines.append(f"Meldeschluss: {t_item['deadline']}")
+    if reg_parts:
+        desc_lines.append("Gemeldet: " + " | ".join(reg_parts))
+    if t_item.get("notes"):
+        desc_lines.append(f"Notiz: {t_item['notes']}")
+
+    return {
+        "summary": summary,
+        "location": location,
+        "description": "\n".join(desc_lines),
+        "start": {"date": s_dt.strftime("%Y-%m-%d")},
+        "end": {"date": (e_dt + datetime.timedelta(days=1)).strftime("%Y-%m-%d")},
+    }
+
+
+def sync_single_tournament_to_gcal(t_item):
+    service, cal_id, sync_mode, err = get_gcal_service()
+    if err or not service:
+        return False
+    if sync_mode == "registered" and not t_item.get("registered"):
+        return False
+
+    body = build_gcal_event_body(t_item)
+    if not body:
+        return False
+
+    body_hash = hashlib.md5(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
+    if t_item.get("gcal_event_id") and t_item.get("gcal_hash") == body_hash:
+        return False
+
+    try:
+        ev_id = t_item.get("gcal_event_id")
+        if ev_id:
+            try:
+                service.events().patch(calendarId=cal_id, eventId=ev_id, body=body).execute()
+                t_item["gcal_hash"] = body_hash
+                return True
+            except Exception:
+                pass
+        created = service.events().insert(calendarId=cal_id, body=body).execute()
+        t_item["gcal_event_id"] = created.get("id", "")
+        t_item["gcal_hash"] = body_hash
+        return True
+    except Exception as e:
+        print(f"Google Kalender Fehler bei {t_item.get('title')}: {e}")
+        return False
+
+
+def sync_tournaments_to_gcal(known_tournaments):
+    service, cal_id, sync_mode, err = get_gcal_service()
+    if err:
+        return f"ℹ️ Google Kalender Sync übersprungen: {err}"
+
+    today = datetime.date.today()
+    created_cnt = 0
+    updated_cnt = 0
+
+    for t_id, t_item in known_tournaments.items():
+        e_dt = parse_date_safe(t_item.get("end_date")) or parse_date_safe(t_item.get("start_date"))
+        if not e_dt:
+            continue
+        # Nur aktuelle / zukünftige Turniere (oder bereits verknüpfte der letzten 7 Tage) synchronisieren
+        if e_dt < (today - datetime.timedelta(days=7)) and not t_item.get("gcal_event_id"):
+            continue
+        if sync_mode == "registered" and not t_item.get("registered"):
+            continue
+
+        body = build_gcal_event_body(t_item)
+        if not body:
+            continue
+
+        body_hash = hashlib.md5(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
+        if t_item.get("gcal_event_id") and t_item.get("gcal_hash") == body_hash:
+            continue
+
+        try:
+            ev_id = t_item.get("gcal_event_id")
+            if ev_id:
+                try:
+                    service.events().patch(calendarId=cal_id, eventId=ev_id, body=body).execute()
+                    t_item["gcal_hash"] = body_hash
+                    updated_cnt += 1
+                    continue
+                except Exception:
+                    pass
+            created = service.events().insert(calendarId=cal_id, body=body).execute()
+            t_item["gcal_event_id"] = created.get("id", "")
+            t_item["gcal_hash"] = body_hash
+            created_cnt += 1
+        except Exception as e:
+            print(f"Google Kalender Sync-Fehler ({t_item.get('title')}): {e}")
+
+    return f"📅 Google Kalender synchronisiert: {created_cnt} neu eingetragen, {updated_cnt} aktualisiert."
+
+
 def send_push_notification(new_items):
     if not new_items:
         return
@@ -999,7 +1241,7 @@ def check_for_updates_generator():
     try:
         opp_history = harvest_opponent_history(session)
         save_gist_file(OPPONENTS_FILE, opp_history)
-        with open(OPPONENTS_FILE, 'w') as f:
+        with open(OPPONENTS_FILE, 'w', encoding='utf-8') as f:
             json.dump(opp_history, f, indent=2, ensure_ascii=False)
         yield f"🎯 Match-Archiv aktiv: {len(opp_history)} verschiedene Konkurrenten erfasst!"
     except Exception as e:
@@ -1015,7 +1257,7 @@ def check_for_updates_generator():
         player_records = {}
 
     today = datetime.date.today()
-    yield "Suche nach Turnieren ab November 2026 bis 2027 auf turnier.de (Delta-Load)..."
+    yield "Suche nach aktuellen & kommenden Turnieren auf turnier.de..."
     
     try:
         current_list = scrape_tournaments(session)
@@ -1025,79 +1267,125 @@ def check_for_updates_generator():
         return
 
     new_tournaments = []
-    found_registrations = 0
+    player_cache_lock = threading.Lock()
     
-    yield "Gleiche Konkurrenzen, Starterlisten & H2H-Duelle für Marco Mainz ab..."
-    
-    for idx, t in enumerate(current_list):
+    yield "Gleiche Konkurrenzen, Starterlisten & H2H-Duelle parallel ab..."
+
+    # Aufgabenliste aufbauen: neue + bestehende Turniere (ohne doppelte Prüfung!)
+    tasks = []
+    seen_task_ids = set()
+
+    for t in current_list:
         t_id = t["id"]
-        
-        if t_id not in known_tournaments:
-            t["description"] = get_tournament_description(session, t["link"])
-            
-            if t["description"]:
-                sch = auto_detect_schedule_and_deadline(t["description"])
+        seen_task_ids.add(t_id)
+        is_new = t_id not in known_tournaments
+        tasks.append((t_id, t, is_new))
+
+    # Auch bereits bekannte, gemeldete Turniere berücksichtigen, die evtl. außerhalb des 30-Tage-Fensters liegen aber noch nicht final gesynct wurden
+    for t_id, old_t in known_tournaments.items():
+        if t_id not in seen_task_ids and old_t.get("registered"):
+            end_dt = parse_date_safe(old_t.get("end_date"))
+            if not (end_dt and end_dt < (today - datetime.timedelta(days=14))):
+                if not old_t.get("post_event_synced"):
+                    tasks.append((t_id, old_t, False))
+                    seen_task_ids.add(t_id)
+
+    def process_single_tournament(task_tuple):
+        t_id, t_scraped, is_new = task_tuple
+        logs = []
+
+        if is_new:
+            entry = dict(t_scraped)
+            entry["description"] = get_tournament_description(session, entry["link"])
+            if entry["description"]:
+                sch = auto_detect_schedule_and_deadline(entry["description"])
                 for k in ["day_he", "day_hd", "day_mx", "deadline"]:
-                    if sch.get(k) and not t.get(k):
-                        t[k] = sch[k]
-                        
-            sub_updates = check_player_subpages(session, t_id, t, opp_history, player_records)
-            t.update(sub_updates)
-            
+                    if sch.get(k) and not entry.get(k):
+                        entry[k] = sch[k]
+
+            sub_updates = check_player_subpages(
+                session, t_id, entry, opp_history, player_records,
+                player_cache_lock=player_cache_lock, today=today
+            )
+            entry.update(sub_updates)
+
+            end_dt = parse_date_safe(entry.get("end_date"))
+            if end_dt and end_dt < (today - datetime.timedelta(days=2)):
+                entry["post_event_synced"] = True
+
             if sub_updates.get("registered"):
-                found_registrations += 1
                 disc_info = []
                 if sub_updates.get("reg_hd"): disc_info.append(f"HD ({sub_updates.get('field_hd', '')})")
                 if sub_updates.get("reg_he"): disc_info.append(f"HE ({sub_updates.get('field_he', '')})")
                 if sub_updates.get("reg_mx"): disc_info.append(f"MX ({sub_updates.get('field_mx', '')})")
-                yield f"🎯 Treffer bei '{t['title']}': Gemeldet für {', '.join(disc_info)}!"
-            
-            new_tournaments.append(t)
-            known_tournaments[t_id] = t
+                logs.append(f"🎯 Treffer bei '{entry['title']}': Gemeldet für {', '.join(disc_info)}!")
+
+            return t_id, entry, True, logs
         else:
-            old_t = known_tournaments[t_id]
-            desc = old_t.get('description', '') or get_tournament_description(session, t["link"])
+            old_t = dict(known_tournaments[t_id])
+            # Falls von current_list aktualisiert: Metadaten auffrischen
+            if t_scraped is not known_tournaments[t_id]:
+                desc = old_t.get('description', '') or get_tournament_description(session, t_scraped["link"])
+                old_t.update({
+                    "title": t_scraped["title"],
+                    "link": t_scraped["link"],
+                    "logo_url": t_scraped.get("logo_url") or old_t.get("logo_url", ""),
+                    "organizer": t_scraped["organizer"],
+                    "city": t_scraped["city"],
+                    "distance": t_scraped["distance"],
+                    "start_date": t_scraped["start_date"],
+                    "end_date": t_scraped["end_date"],
+                    "tags": t_scraped["tags"],
+                    "description": desc
+                })
+                if desc:
+                    sch = auto_detect_schedule_and_deadline(desc)
+                    for k in ["day_he", "day_hd", "day_mx", "deadline"]:
+                        if sch.get(k) and not old_t.get(k):
+                            old_t[k] = sch[k]
 
-            old_t.update({
-                "title": t["title"],
-                "link": t["link"],
-                "logo_url": t["logo_url"] or old_t.get("logo_url", ""),
-                "organizer": t["organizer"],
-                "city": t["city"],
-                "distance": t["distance"],
-                "start_date": t["start_date"],
-                "end_date": t["end_date"],
-                "tags": t["tags"],
-                "description": desc
-            })
-            
-            if desc:
-                sch = auto_detect_schedule_and_deadline(desc)
-                for k in ["day_he", "day_hd", "day_mx", "deadline"]:
-                    if sch.get(k) and not old_t.get(k):
-                        old_t[k] = sch[k]
+            end_dt = parse_date_safe(old_t.get("end_date"))
+            already_finished_long_ago = bool(end_dt and end_dt < (today - datetime.timedelta(days=14)))
+            if (old_t.get("post_event_synced") and end_dt and end_dt < (today - datetime.timedelta(days=2))) or already_finished_long_ago:
+                return t_id, old_t, False, logs
 
-            sub_updates = check_player_subpages(session, t_id, old_t, opp_history, player_records)
+            sub_updates = check_player_subpages(
+                session, t_id, old_t, opp_history, player_records,
+                player_cache_lock=player_cache_lock, today=today
+            )
             if sub_updates.get("registered") and not old_t.get("registered"):
-                found_registrations += 1
                 disc_info = []
                 if sub_updates.get("reg_hd"): disc_info.append(f"HD ({sub_updates.get('field_hd', '')})")
                 if sub_updates.get("reg_he"): disc_info.append(f"HE ({sub_updates.get('field_he', '')})")
                 if sub_updates.get("reg_mx"): disc_info.append(f"MX ({sub_updates.get('field_mx', '')})")
-                yield f"🎯 Treffer bei '{t['title']}': Gemeldet für {', '.join(disc_info)}!"
+                logs.append(f"🎯 Treffer bei '{old_t['title']}': Gemeldet für {', '.join(disc_info)}!")
 
             for k, val in sub_updates.items():
                 if val:
                     old_t[k] = val
-                    
-            known_tournaments[t_id] = old_t
 
-    for t_id, t_item in known_tournaments.items():
-        if t_item.get('registered'):
-            sub_up = check_player_subpages(session, t_id, t_item, opp_history, player_records)
-            for k, val in sub_up.items():
-                if val:
-                    t_item[k] = val
+            if end_dt and end_dt < (today - datetime.timedelta(days=2)):
+                old_t["post_event_synced"] = True
+
+            return t_id, old_t, False, logs
+
+    if tasks:
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            futures = [executor.submit(process_single_tournament, t_task) for t_task in tasks]
+            for fut in as_completed(futures):
+                try:
+                    t_id, updated_entry, is_new, t_logs = fut.result()
+                    known_tournaments[t_id] = updated_entry
+                    if is_new:
+                        new_tournaments.append(updated_entry)
+                    for msg in t_logs:
+                        yield msg
+                except Exception as e:
+                    print(f"Fehler bei Turnier-Verarbeitung: {e}")
+
+    # Google Kalender Sync
+    gcal_msg = sync_tournaments_to_gcal(known_tournaments)
+    yield gcal_msg
 
     try:
         save_gist_file(DB_FILE, known_tournaments)
@@ -1113,7 +1401,7 @@ def check_for_updates_generator():
         yield f"Fertig! {len(new_tournaments)} neue(s) Turnier(e) gefunden."
         send_push_notification(new_tournaments)
     else:
-        yield "Fertig! Alle Starterlisten, Zeitpläne & Duelle synchronisiert."
+        yield "Fertig! Alle Starterlisten, Zeitpläne, Kalender & Duelle synchronisiert."
 
 
 if __name__ == "__main__":
