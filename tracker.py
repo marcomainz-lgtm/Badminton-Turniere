@@ -1017,19 +1017,41 @@ def scrape_tournaments(s):
 
 # --- GOOGLE KALENDER INTEGRATION ---
 def get_gcal_config():
-    creds_raw = os.environ.get("GOOGLE_CALENDAR_CREDENTIALS") or os.environ.get("GCP_SERVICE_ACCOUNT") or ""
-    cal_id = os.environ.get("GOOGLE_CALENDAR_ID") or os.environ.get("GCAL_ID") or ""
+    creds_raw = (
+        os.environ.get("GOOGLE_CALENDAR_CREDENTIALS")
+        or os.environ.get("GCP_SERVICE_ACCOUNT")
+        or os.environ.get("GOOGLE_SERVICE_ACCOUNT")
+        or os.environ.get("GOOGLE_CREDENTIALS")
+        or os.environ.get("SERVICE_ACCOUNT_JSON")
+        or ""
+    )
+    cal_id = (
+        os.environ.get("GOOGLE_CALENDAR_ID")
+        or os.environ.get("GCAL_ID")
+        or os.environ.get("CALENDAR_ID")
+        or ""
+    )
     sync_mode = os.environ.get("GCAL_SYNC_MODE", "all").lower()
 
     try:
         import streamlit as st
         if not creds_raw:
-            if "google_calendar_credentials" in st.secrets:
-                creds_raw = st.secrets["google_calendar_credentials"]
-            elif "gcp_service_account" in st.secrets:
-                creds_raw = dict(st.secrets["gcp_service_account"])
+            for key in [
+                "google_calendar_credentials",
+                "gcp_service_account",
+                "google_service_account",
+                "google_credentials",
+                "service_account",
+            ]:
+                if key in st.secrets:
+                    val = st.secrets[key]
+                    creds_raw = dict(val) if hasattr(val, "items") else val
+                    break
         if not cal_id:
-            cal_id = st.secrets.get("google_calendar_id", "") or st.secrets.get("gcal_id", "")
+            for key in ["google_calendar_id", "gcal_id", "calendar_id"]:
+                if key in st.secrets and st.secrets[key]:
+                    cal_id = str(st.secrets[key]).strip()
+                    break
         if "gcal_sync_mode" in st.secrets:
             sync_mode = str(st.secrets["gcal_sync_mode"]).lower()
     except Exception:
@@ -1044,14 +1066,20 @@ def get_gcal_service():
 
     creds_raw, cal_id, sync_mode = get_gcal_config()
     if not creds_raw or not cal_id:
-        return None, None, sync_mode, "Zugangsdaten fehlen (GOOGLE_CALENDAR_CREDENTIALS / GOOGLE_CALENDAR_ID)."
+        return None, None, sync_mode, "Zugangsdaten fehlen (CALENDAR_ID / Service-Account)."
 
     try:
         scopes = ["https://www.googleapis.com/auth/calendar"]
         if isinstance(creds_raw, dict):
-            credentials = service_account.Credentials.from_service_account_info(creds_raw, scopes=scopes)
+            creds_info = dict(creds_raw)
+            if isinstance(creds_info.get("private_key"), str):
+                creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
+            credentials = service_account.Credentials.from_service_account_info(creds_info, scopes=scopes)
         elif isinstance(creds_raw, str) and creds_raw.strip().startswith("{"):
-            credentials = service_account.Credentials.from_service_account_info(json.loads(creds_raw), scopes=scopes)
+            creds_info = json.loads(creds_raw)
+            if isinstance(creds_info.get("private_key"), str):
+                creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
+            credentials = service_account.Credentials.from_service_account_info(creds_info, scopes=scopes)
         elif isinstance(creds_raw, str) and os.path.exists(creds_raw):
             credentials = service_account.Credentials.from_service_account_file(creds_raw, scopes=scopes)
         else:
