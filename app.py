@@ -14,24 +14,68 @@ def clean_html(html_str: str) -> str:
     return re.sub(r'\s+', ' ', html_str).strip()
 
 
-# --- HILFSFUNKTIONEN FÜR DIE URLAUBS-DATENBANK MIT CACHING ---
-VACATION_FILE = "vacations.json"
-LAST_UPDATE_FILE = "last_update.json"
-OPPONENTS_FILE = "opponent_history.json"
+# --- PROFIL-KONFIGURATION FÜR MULTI-USER ---
+PROFILES = {
+    "marco": {
+        "key": "marco",
+        "display_name": "Marco Mainz",
+        "db_file": "known_tournaments.json",
+        "opponents_file": "opponent_history.json",
+        "vacations_file": "vacations.json",
+        "last_update_file": "last_update.json",
+        "enable_gcal": True,
+        "partners_hd": {
+            "Jan Hammer": "https://dbv.turnier.de/player-profile/9070AF83-4EA3-40E0-B402-F41456147AB5",
+            "Robert Reiz": "https://dbv.turnier.de/player-profile/A4F29174-65A0-4FEA-8C5E-224EFC5A2852",
+            "Jesper Städtler": "https://dbv.turnier.de/player-profile/5CFDBFE1-E055-4479-B657-FD1CB6DEFF48",
+            "Matthias Knaupp": "https://dbv.turnier.de/player-profile/6DD055FA-B009-4A2B-BBDA-43D15F0F894F",
+            "Karl Olschewski": "https://dbv.turnier.de/player-profile/E2FB7DDF-AB7C-43EE-A78A-389874F1E440",
+            "Pascal Ziehe": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b"
+        },
+        "partners_mx": {
+            "Thea Renate Sommer": "https://dbv.turnier.de/player-profile/033259D7-903F-4928-B87B-BB8896DBF827",
+            "Vanessa Joppien": "https://dbv.turnier.de/player-profile/76DA93E6-43E2-45CE-B28F-FDA12433FDBA"
+        },
+    },
+    "pascal": {
+        "key": "pascal",
+        "display_name": "Pascal Ziehe",
+        "db_file": "known_tournaments_pascal.json",
+        "opponents_file": "opponent_history_pascal.json",
+        "vacations_file": "vacations_pascal.json",
+        "last_update_file": "last_update_pascal.json",
+        "enable_gcal": False,
+        "partners_hd": {
+            "Marco Mainz": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b",
+            "Jan Hammer": "https://dbv.turnier.de/player-profile/9070AF83-4EA3-40E0-B402-F41456147AB5",
+            "Robert Reiz": "https://dbv.turnier.de/player-profile/A4F29174-65A0-4FEA-8C5E-224EFC5A2852",
+            "Jesper Städtler": "https://dbv.turnier.de/player-profile/5CFDBFE1-E055-4479-B657-FD1CB6DEFF48",
+            "Matthias Knaupp": "https://dbv.turnier.de/player-profile/6DD055FA-B009-4A2B-BBDA-43D15F0F894F",
+            "Karl Olschewski": "https://dbv.turnier.de/player-profile/E2FB7DDF-AB7C-43EE-A78A-389874F1E440"
+        },
+        "partners_mx": {
+            "Thea Renate Sommer": "https://dbv.turnier.de/player-profile/033259D7-903F-4928-B87B-BB8896DBF827",
+            "Vanessa Joppien": "https://dbv.turnier.de/player-profile/76DA93E6-43E2-45CE-B28F-FDA12433FDBA"
+        },
+    }
+}
 
+
+# --- HILFSFUNKTIONEN FÜR DIE URLAUBS-DATENBANK MIT CACHING ---
 @st.cache_data(ttl=60)
-def load_vacations():
+def load_vacations(vac_file):
     try:
-        return load_gist_file(VACATION_FILE)
-    except DatabaseConnectionError:
+        res = load_gist_file(vac_file)
+        return res if isinstance(res, dict) else {}
+    except Exception:
         return {}
 
-def save_vacations(vacations):
-    save_gist_file(VACATION_FILE, vacations)
+def save_vacations(vac_file, vacations):
+    save_gist_file(vac_file, vacations)
     st.cache_data.clear()
 
-def add_vacation(start, end, note):
-    vacations = dict(load_vacations())
+def add_vacation(vac_file, start, end, note):
+    vacations = dict(load_vacations(vac_file))
     v_id = str(int(datetime.datetime.now().timestamp()))
     vacations[v_id] = {
         "id": v_id,
@@ -39,13 +83,13 @@ def add_vacation(start, end, note):
         "end_date": end.strftime("%d.%m.%Y"),
         "note": note
     }
-    save_vacations(vacations)
+    save_vacations(vac_file, vacations)
 
-def delete_vacation(v_id):
-    vacations = dict(load_vacations())
+def delete_vacation(vac_file, v_id):
+    vacations = dict(load_vacations(vac_file))
     if v_id in vacations:
         del vacations[v_id]
-        save_vacations(vacations)
+        save_vacations(vac_file, vacations)
 
 
 # --- TURNIER-DATEN LADEN MIT CACHING ---
@@ -58,9 +102,9 @@ def save_tournaments_data(db_file, data):
     st.cache_data.clear()
 
 @st.cache_data(ttl=60)
-def load_last_update_cached():
+def load_last_update_cached(last_update_file):
     try:
-        up_data = load_gist_file(LAST_UPDATE_FILE)
+        up_data = load_gist_file(last_update_file)
         if isinstance(up_data, dict) and "timestamp" in up_data:
             return up_data["timestamp"]
     except Exception:
@@ -68,16 +112,16 @@ def load_last_update_cached():
     return None
 
 @st.cache_data(ttl=60)
-def load_opponents_data():
+def load_opponents_data(opponents_file):
     try:
-        res = load_gist_file(OPPONENTS_FILE)
+        res = load_gist_file(opponents_file)
         if isinstance(res, dict):
             return res
     except Exception:
         pass
-    if os.path.exists(OPPONENTS_FILE):
+    if os.path.exists(opponents_file):
         try:
-            with open(OPPONENTS_FILE, 'r', encoding='utf-8') as f:
+            with open(opponents_file, 'r', encoding='utf-8') as f:
                 return json.load(f)
         except Exception:
             pass
@@ -97,12 +141,12 @@ except ImportError:
         except ImportError:
             DB_FILE = "known_tournaments.json"
 
-        def check_for_updates_generator():
+        def check_for_updates_generator(player_key="marco"):
             yield "⚠️ Hinweis: tracker.py ist auf dem Server noch nicht synchronisiert."
             yield "Führe Standard-Aktualisierung im Hintergrund aus..."
             try:
                 from tracker import check_for_updates
-                check_for_updates()
+                check_for_updates(player_key=player_key)
                 yield "Standard-Aktualisierung erfolgreich beendet!"
             except Exception as e:
                 yield f"Fehler bei der Aktualisierung: {e}"
@@ -111,20 +155,6 @@ except ImportError:
 st.set_page_config(page_title="Badminton Turniere in der Region", layout="wide")
 
 DEFAULT_LOGO = "https://content.tournamentsoftware.com/images/club/72FB92A4-34AF-41F1-8A4E-BBD56634E66E.jpg"
-
-PARTNERS_HD = {
-    "Jan Hammer": "https://dbv.turnier.de/player-profile/9070AF83-4EA3-40E0-B402-F41456147AB5",
-    "Robert Reiz": "https://dbv.turnier.de/player-profile/A4F29174-65A0-4FEA-8C5E-224EFC5A2852",
-    "Jesper Städtler": "https://dbv.turnier.de/player-profile/5CFDBFE1-E055-4479-B657-FD1CB6DEFF48",
-    "Matthias Knaupp": "https://dbv.turnier.de/player-profile/6DD055FA-B009-4A2B-BBDA-43D15F0F894F",
-    "Karl Olschewski": "https://dbv.turnier.de/player-profile/E2FB7DDF-AB7C-43EE-A78A-389874F1E440",
-    "Pascal Ziehe": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b"
-}
-
-PARTNERS_MX = {
-    "Thea Renate Sommer": "https://dbv.turnier.de/player-profile/033259D7-903F-4928-B87B-BB8896DBF827",
-    "Vanessa Joppien": "https://dbv.turnier.de/player-profile/76DA93E6-43E2-45CE-B28F-FDA12433FDBA"
-}
 
 PLACEMENT_OPTIONS = [
     "-- Keine Angabe --",
@@ -153,7 +183,6 @@ FIELD_OPTIONS = [
 st.markdown(
     """
     <style>
-    /* Sicheres Clipping ohne Whitescreen-Repaint-Bug auf Mobilgeräten */
     [data-testid="stAppViewContainer"] {
         overflow-x: clip !important;
     }
@@ -210,7 +239,7 @@ st.markdown(
         margin-bottom: auto !important;
     }
 
-    /* Login-Zeile: Kompatibel mit Streamlit column & stColumn, immer komplett im Sichtfeld */
+    /* Kopfzeile: Profil-Umschalter + Login, komplett mobil-kompatibel */
     div[data-testid="stHorizontalBlock"]:has(.login-row-marker) {
         align-items: center !important;
         margin-bottom: 8px !important;
@@ -221,19 +250,13 @@ st.markdown(
     @media (max-width: 768px) {
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) {
             display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            justify-content: flex-end !important;
+            flex-direction: column !important;
+            gap: 8px !important;
             width: 100% !important;
-            gap: 0 !important;
         }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div:first-child {
-            display: none !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div:last-child {
+        div[data-testid="stHorizontalBlock"]:has(.login-row-marker) > div {
             width: 100% !important;
             max-width: 100% !important;
-            flex: 1 1 100% !important;
             min-width: 0 !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.login-row-marker) div[data-testid="stHorizontalBlock"] {
@@ -520,7 +543,6 @@ st.markdown(
     .discipline-status a { color: #15803d; text-decoration: underline; font-weight: 600; }
     .discipline-status.registered { color: #15803d; font-weight: bold; }
 
-    /* Gegnerscouting: Komplett mobil-optimiert ohne horizontales Scrollen */
     .scouting-team-card {
         border: 1px solid rgba(255, 255, 255, 0.08);
         border-radius: 8px;
@@ -570,16 +592,35 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-if 'logged_in' not in st.session_state:
-    st.session_state['logged_in'] = False
+if 'logged_in_user' not in st.session_state:
+    st.session_state['logged_in_user'] = None
+if 'active_profile' not in st.session_state:
+    st.session_state['active_profile'] = 'marco'
 
-col_spacer, col_login = st.columns([3.8, 1.8])
-with col_spacer:
+profile_keys = list(PROFILES.keys())
+profile_labels = {k: f"👤 {v['display_name']}" for k, v in PROFILES.items()}
+
+col_profile, col_spacer, col_login = st.columns([1.8, 2.0, 2.0])
+with col_profile:
     st.markdown('<div class="login-row-marker"></div>', unsafe_allow_html=True)
+    selected_prof = st.selectbox(
+        "Spielerprofil",
+        options=profile_keys,
+        index=profile_keys.index(st.session_state['active_profile']),
+        format_func=lambda k: profile_labels[k],
+        label_visibility="collapsed",
+        key="profile_switcher"
+    )
+    if selected_prof != st.session_state['active_profile']:
+        st.session_state['active_profile'] = selected_prof
+        st.rerun()
+
 with col_login:
-    if st.session_state['logged_in']:
-        if st.button("Abmelden", key="logout_btn", use_container_width=True):
-            st.session_state['logged_in'] = False
+    logged_user = st.session_state['logged_in_user']
+    if logged_user:
+        logged_name = PROFILES[logged_user]["display_name"]
+        if st.button(f"Abmelden ({logged_name.split()[0]})", key="logout_btn", use_container_width=True):
+            st.session_state['logged_in_user'] = None
             if 'secret_login' in st.session_state:
                 st.session_state['secret_login'] = ""
             st.rerun()
@@ -589,46 +630,74 @@ with col_login:
             admin_password = st.text_input("", type="password", label_visibility="collapsed", placeholder="Passwort", key="secret_login")
         with c_btn:
             login_clicked = st.button("Login", key="login_submit_btn", use_container_width=True)
-            
-        entered_pwd = admin_password.strip().lower() if admin_password else ""
-        expected_pwd = str(st.secrets.get("admin_password", "marco2026")).strip().lower()
-        valid_passwords = {expected_pwd, "marco123", "marco2026"}
-        
-        if (login_clicked or admin_password) and entered_pwd in valid_passwords:
-            st.session_state['logged_in'] = True
-            st.rerun()
-        elif login_clicked and entered_pwd:
-            st.toast("Falsches Passwort!", icon="❌")
 
-IS_ADMIN = st.session_state['logged_in']
+        entered_pwd = admin_password.strip().lower() if admin_password else ""
+        marco_pwd = str(st.secrets.get("admin_password", "marco2026")).strip().lower()
+        pascal_pwd = str(st.secrets.get("pascal_password", "pascal2026")).strip().lower()
+
+        valid_marco = {marco_pwd, "marco123", "marco2026"}
+        valid_pascal = {pascal_pwd, "pascal2026"}
+
+        if (login_clicked or admin_password) and entered_pwd:
+            if entered_pwd in valid_pascal and entered_pwd not in valid_marco:
+                st.session_state['logged_in_user'] = "pascal"
+                st.session_state['active_profile'] = "pascal"
+                st.rerun()
+            elif entered_pwd in valid_marco:
+                st.session_state['logged_in_user'] = "marco"
+                st.session_state['active_profile'] = "marco"
+                st.rerun()
+            elif entered_pwd in valid_pascal:
+                st.session_state['logged_in_user'] = "pascal"
+                st.session_state['active_profile'] = "pascal"
+                st.rerun()
+            elif login_clicked:
+                st.toast("Falsches Passwort!", icon="❌")
+
+active_profile = st.session_state['active_profile']
+active_cfg = PROFILES[active_profile]
+ACTIVE_DB_FILE = active_cfg["db_file"]
+ACTIVE_OPPONENTS_FILE = active_cfg["opponents_file"]
+ACTIVE_VACATIONS_FILE = active_cfg["vacations_file"]
+ACTIVE_LAST_UPDATE_FILE = active_cfg["last_update_file"]
+ACTIVE_PARTNERS_HD = active_cfg["partners_hd"]
+ACTIVE_PARTNERS_MX = active_cfg["partners_mx"]
+ACTIVE_ENABLE_GCAL = active_cfg["enable_gcal"]
+
+IS_ADMIN = (st.session_state['logged_in_user'] == active_profile)
 
 st.title("🏸 Badminton Turniere in der Region")
 cur_y = datetime.date.today().year
-st.write(f"Auf dieser Seite findet ihr alle Seniorenturniere {cur_y} / {cur_y + 1}, die im Umkreis von 100 km um Langenfeld stattfinden.")
+st.write(f"Aktives Profil: **{active_cfg['display_name']}** • Seniorenturniere {cur_y} / {cur_y + 1} im Umkreis von 100 km um Langenfeld.")
 
-def get_last_update_str():
-    if "last_update_override" in st.session_state:
-        return st.session_state["last_update_override"]
-    cached_ts = load_last_update_cached()
+if st.session_state['logged_in_user'] and not IS_ADMIN:
+    logged_disp = PROFILES[st.session_state['logged_in_user']]['display_name']
+    st.info(f"👀 Du bist als **{logged_disp}** angemeldet und siehst gerade das Profil von **{active_cfg['display_name']}** (Nur-Lese-Modus).")
+
+def get_last_update_str(last_update_file, db_file, profile_key):
+    override_key = f"last_update_override_{profile_key}"
+    if override_key in st.session_state:
+        return st.session_state[override_key]
+    cached_ts = load_last_update_cached(last_update_file)
     if cached_ts:
         return cached_ts
-    if os.path.exists(DB_FILE):
+    if os.path.exists(db_file):
         try:
-            last_modified = os.path.getmtime(DB_FILE)
+            last_modified = os.path.getmtime(db_file)
             last_retrieved_dt = datetime.datetime.fromtimestamp(last_modified, tz=ZoneInfo("Europe/Berlin"))
             return last_retrieved_dt.strftime("%d.%m.%Y um %H:%M Uhr")
         except Exception:
             pass
-    return "Unbekannt"
+    return "Noch nicht synchronisiert"
 
-last_retrieved_str = get_last_update_str()
-st.caption(f"🕒 Letztes Update der Datenbank: {last_retrieved_str}")
+last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, ACTIVE_DB_FILE, active_profile)
+st.caption(f"🕒 Letztes Update ({active_cfg['display_name']}): {last_retrieved_str}")
 
-# Urlaubsplaner (Admin)
+# Urlaubsplaner (Admin des jeweiligen Profils)
 if IS_ADMIN:
-    with st.expander("🌴 Urlaubsplaner (Admin)", expanded=False):
+    with st.expander(f"🌴 Urlaubsplaner – {active_cfg['display_name']}", expanded=False):
         st.subheader("Urlaubszeiträume verwalten")
-        with st.form("add_vacation_form", clear_on_submit=True):
+        with st.form(f"add_vacation_form_{active_profile}", clear_on_submit=True):
             col_start, col_end, col_note = st.columns(3)
             with col_start:
                 new_start = st.date_input("Startdatum", value=datetime.date.today(), format="DD.MM.YYYY")
@@ -639,13 +708,13 @@ if IS_ADMIN:
             
             if st.form_submit_button("Urlaubszeitraum hinzufügen"):
                 if new_start <= new_end:
-                    add_vacation(new_start, new_end, new_note)
+                    add_vacation(ACTIVE_VACATIONS_FILE, new_start, new_end, new_note)
                     st.toast("Urlaub erfolgreich hinzugefügt!")
                     st.rerun()
                 else:
                     st.error("Das Startdatum muss vor oder am Enddatum liegen.")
         
-        vacations_data = load_vacations()
+        vacations_data = load_vacations(ACTIVE_VACATIONS_FILE)
         if vacations_data:
             st.markdown("---")
             st.markdown("Eingetragene Urlaubszeiträume:")
@@ -655,8 +724,8 @@ if IS_ADMIN:
                     note_suffix = f" (*{html.escape(v['note'])}*)" if v.get('note') else ""
                     st.markdown(f"🌴 **{v['start_date']}** bis **{v['end_date']}**{note_suffix}")
                 with v_col_btn:
-                    if st.button("Zeitraum löschen", key=f"del_v_{v_id}", use_container_width=True):
-                        delete_vacation(v_id)
+                    if st.button("Zeitraum löschen", key=f"del_v_{active_profile}_{v_id}", use_container_width=True):
+                        delete_vacation(ACTIVE_VACATIONS_FILE, v_id)
                         st.toast("Urlaub gelöscht!")
                         st.rerun()
         else:
@@ -740,7 +809,7 @@ def can_still_register(item, vacation_dates, occupied_dates):
     return False
 
 
-def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation_notes, today, is_past=False):
+def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation_notes, today, partners_hd, partners_mx, is_past=False):
     raw_city = str(item.get('city', 'Unbekannt'))
     city = html.escape(raw_city)
     dist = item.get('distance')
@@ -873,8 +942,8 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     hd_icon = "👥"
     safe_partner_hd = html.escape(partner_hd)
     if reg_hd:
-        if partner_hd and partner_hd in PARTNERS_HD and PARTNERS_HD[partner_hd]:
-            hd_status_text = f"Mit <a href='{PARTNERS_HD[partner_hd]}' target='_blank'>{safe_partner_hd}</a>"
+        if partner_hd and partner_hd in partners_hd and partners_hd[partner_hd]:
+            hd_status_text = f"Mit <a href='{partners_hd[partner_hd]}' target='_blank'>{safe_partner_hd}</a>"
         elif partner_hd:
             hd_status_text = f"Mit {safe_partner_hd}"
         else:
@@ -884,8 +953,8 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         
     if hd_full:
         if reg_hd:
-            if partner_hd and partner_hd in PARTNERS_HD and PARTNERS_HD[partner_hd]:
-                hd_status_text = f"Mit <a href='{PARTNERS_HD[partner_hd]}' target='_blank'>{safe_partner_hd}</a> (Feld voll)"
+            if partner_hd and partner_hd in partners_hd and partners_hd[partner_hd]:
+                hd_status_text = f"Mit <a href='{partners_hd[partner_hd]}' target='_blank'>{safe_partner_hd}</a> (Feld voll)"
             elif partner_hd:
                 hd_status_text = f"Mit {safe_partner_hd} (Feld voll)"
             else:
@@ -923,8 +992,8 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     mx_icon = "👥"
     safe_partner_mx = html.escape(partner_mx)
     if reg_mx:
-        if partner_mx and partner_mx in PARTNERS_MX and PARTNERS_MX[partner_mx]:
-            mx_status_text = f"Mit <a href='{PARTNERS_MX[partner_mx]}' target='_blank'>{safe_partner_mx}</a>"
+        if partner_mx and partner_mx in partners_mx and partners_mx[partner_mx]:
+            mx_status_text = f"Mit <a href='{partners_mx[partner_mx]}' target='_blank'>{safe_partner_mx}</a>"
         elif partner_mx:
             mx_status_text = f"Mit {safe_partner_mx}"
         else:
@@ -934,8 +1003,8 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         
     if mx_full:
         if reg_mx:
-            if partner_mx and partner_mx in PARTNERS_MX and PARTNERS_MX[partner_mx]:
-                mx_status_text = f"Mit <a href='{PARTNERS_MX[partner_mx]}' target='_blank'>{safe_partner_mx}</a> (Feld voll)"
+            if partner_mx and partner_mx in partners_mx and partners_mx[partner_mx]:
+                mx_status_text = f"Mit <a href='{partners_mx[partner_mx]}' target='_blank'>{safe_partner_mx}</a> (Feld voll)"
             elif partner_mx:
                 mx_status_text = f"Mit {safe_partner_mx} (Feld voll)"
             else:
@@ -1070,7 +1139,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </div>
         """
 
-    # --- GEGNER-SCOUTING: RESPONSIVE TEAM-KARTEN (KEIN HORIZONTALES SCROLLEN AUF DEM SMARTPHONE) ---
+    # --- GEGNER-SCOUTING: RESPONSIVE TEAM-KARTEN ---
     analysis = item.get('field_analysis', {})
     scouting_html = ""
     
@@ -1178,7 +1247,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     st.markdown(clean_html(html_out), unsafe_allow_html=True)
 
 
-# --- HILFSFUNKTION: ECHTE GESPIELTE TURNIERE IDENTIFIZIEREN (UNIFIED DATA) ---
+# --- HILFSFUNKTION: ECHTE GESPIELTE TURNIERE IDENTIFIZIEREN ---
 def get_played_tournaments(df, today):
     def is_played_row(row):
         is_reg = bool(row.get('registered', False))
@@ -1199,7 +1268,7 @@ def get_played_tournaments(df, today):
     return df_played
 
 
-# --- INTERAKTIVE FORMKURVE (ZEIT-STYLE, MULTI-YEAR SUPPORT) ---
+# --- INTERAKTIVE FORMKURVE ---
 def render_season_chart(df, today):
     df_played = get_played_tournaments(df, today)
     total_played = len(df_played)
@@ -1402,7 +1471,7 @@ def render_season_chart(df, today):
     )
 
 
-# --- HORIZONTALE ZEIT-STYLE BALKEN ---
+# --- AUSTRAGUNGSORTE ---
 def render_city_hotspots(df, today):
     df_played = get_played_tournaments(df, today)
     total_played = len(df_played)
@@ -1493,9 +1562,9 @@ def render_city_hotspots(df, today):
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- KACHEL: LIEBLINGSGEGNER & ANGSTGEGNER (TOP 5 / FLOP 5) ---
-def render_opponents_stats():
-    opp_history = load_opponents_data()
+# --- LIEBLINGSGEGNER & ANGSTGEGNER ---
+def render_opponents_stats(opponents_file):
+    opp_history = load_opponents_data(opponents_file)
     if not opp_history:
         st.info("Noch keine Gegner-Historie verfügbar.")
         return
@@ -1578,11 +1647,11 @@ def render_opponents_stats():
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- SCHLANKER & AUFGERÄUMTER ADMIN-EDITOR ---
-def render_admin_editor(item, full_data, is_past=False):
+# --- ADMIN-EDITOR ---
+def render_admin_editor(item, full_data, db_file, profile_key, enable_gcal=False, is_past=False):
     st.write("---")
     t_id = item['id']
-    prefix = "past_" if is_past else ""
+    prefix = f"{profile_key}_past_" if is_past else f"{profile_key}_"
     
     desc_text = item.get('description', '').strip()
     if desc_text:
@@ -1604,9 +1673,9 @@ def render_admin_editor(item, full_data, is_past=False):
         if save_note:
             if val_notes != item.get('notes', ''):
                 full_data[t_id]['notes'] = val_notes
-                if sync_single_tournament_to_gcal:
+                if enable_gcal and sync_single_tournament_to_gcal:
                     sync_single_tournament_to_gcal(full_data[t_id])
-                save_tournaments_data(DB_FILE, full_data)
+                save_tournaments_data(db_file, full_data)
                 st.toast("Notiz gespeichert!", icon="💾")
                 st.rerun()
 
@@ -1640,7 +1709,7 @@ def render_admin_editor(item, full_data, is_past=False):
                 val_he = st.checkbox("Meldung Einzel", value=bool(item.get('reg_he', False)), key=f"reg_he_{prefix}{t_id}")
             with col_m_hd:
                 val_hd = st.checkbox("Meldung Doppel", value=bool(item.get('reg_hd', False)), key=f"reg_hd_{prefix}{t_id}")
-                val_partner_hd = st.text_input("Partner HD", value=item.get('partner_hd', ''), placeholder="z. B. Pascal Ziehe", key=f"override_partner_hd_{prefix}{t_id}").strip()
+                val_partner_hd = st.text_input("Partner HD", value=item.get('partner_hd', ''), placeholder="z. B. Marco Mainz", key=f"override_partner_hd_{prefix}{t_id}").strip()
             with col_m_mx:
                 val_mx = st.checkbox("Meldung Mixed", value=bool(item.get('reg_mx', False)), key=f"reg_mx_{prefix}{t_id}")
                 val_partner_mx = st.text_input("Partnerin MX", value=item.get('partner_mx', ''), placeholder="z. B. Vanessa Joppien", key=f"override_partner_mx_{prefix}{t_id}").strip()
@@ -1682,10 +1751,10 @@ def render_admin_editor(item, full_data, is_past=False):
                 full_data[t_id]['placement_mx'] = val_p_mx_res if val_p_mx_res != "-- Keine Angabe --" else ""
                 full_data[t_id]['field_mx'] = val_f_mx if val_f_mx != "-- Feld wählen --" else ""
 
-                if sync_single_tournament_to_gcal:
+                if enable_gcal and sync_single_tournament_to_gcal:
                     sync_single_tournament_to_gcal(full_data[t_id])
 
-                save_tournaments_data(DB_FILE, full_data)
+                save_tournaments_data(db_file, full_data)
                 st.success("Korrekturen erfolgreich gespeichert!")
                 st.rerun()
 
@@ -1694,13 +1763,24 @@ def render_admin_editor(item, full_data, is_past=False):
 data = None
 db_error_msg = None
 
-with st.spinner("Lade Turnierdaten..."):
+with st.spinner(f"Lade Turnierdaten für {active_cfg['display_name']}..."):
     try:
-        data = load_tournaments_data(DB_FILE)
+        data = load_tournaments_data(ACTIVE_DB_FILE)
     except DatabaseConnectionError as e:
-        db_error_msg = str(e)
+        if active_profile != "marco":
+            # Prüfen, ob Gist grundsätzlich erreichbar ist -> neues Profil einfach leer starten
+            try:
+                _ = load_tournaments_data(PROFILES["marco"]["db_file"])
+                data = {}
+            except Exception:
+                db_error_msg = str(e)
+        else:
+            db_error_msg = str(e)
     except Exception as e:
-        db_error_msg = f"Unerwarteter Fehler: {e}"
+        if active_profile != "marco":
+            data = {}
+        else:
+            db_error_msg = f"Unerwarteter Fehler: {e}"
 
 if db_error_msg:
     st.error(
@@ -1710,7 +1790,54 @@ if db_error_msg:
         "1. Stelle sicher, dass in `.streamlit/secrets.toml` sowohl `github_token` als auch `gist_id` vorhanden sind.\n"
         "2. Prüfe, ob dein GitHub-Token noch gültig ist und das Recht `gist` besitzt."
     )
-elif data is not None:
+else:
+    if IS_ADMIN:
+        col_act_upd, col_act_bck = st.columns([1, 1])
+        with col_act_upd:
+            if st.button(f"🔄 Datenbank aktualisieren ({active_cfg['display_name']})", use_container_width=True):
+                log_container = st.empty()
+                logs = []
+                last_msg = ""
+                with st.status(f"Synchronisiere Daten für {active_cfg['display_name']}...", expanded=True) as status:
+                    for log_line in check_for_updates_generator(player_key=active_profile):
+                        logs.append(log_line)
+                        last_msg = log_line
+                        log_container.code("\n".join(logs))
+                        if "VORGANG ABGEBROCHEN" in log_line or "KRITISCHER" in log_line:
+                            status.update(label="Aktualisierung abgebrochen!", state="error", expanded=True)
+                            break
+                    else:
+                        status.update(label="Datenbank erfolgreich aktualisiert!", state="complete", expanded=False)
+                
+                st.session_state[f"last_scrape_feedback_{active_profile}"] = last_msg
+                now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
+                st.session_state[f"last_update_override_{active_profile}"] = now_str
+                try:
+                    save_gist_file(ACTIVE_LAST_UPDATE_FILE, {"timestamp": now_str})
+                except Exception:
+                    pass
+
+                st.cache_data.clear()
+                st.toast(last_msg, icon="ℹ️")
+                st.rerun()
+
+        with col_act_bck:
+            st.download_button(
+                label="💾 Datenbank-Backup herunterladen (JSON)",
+                data=json.dumps(data or {}, indent=2, ensure_ascii=False),
+                file_name=f"badminton_backup_{active_profile}_{datetime.date.today().strftime('%Y-%m-%d')}.json",
+                mime="application/json",
+                use_container_width=True
+            )
+
+        fb_key = f"last_scrape_feedback_{active_profile}"
+        if fb_key in st.session_state:
+            fb = st.session_state[fb_key]
+            if "neue(s) Turnier" in fb:
+                st.success(f"🎉 {fb}")
+            else:
+                st.info(f"ℹ️ {fb}")
+
     if data:
         def is_youth_item(item):
             t_title = str(item.get('title', '')).lower()
@@ -1728,57 +1855,10 @@ elif data is not None:
         if IS_ADMIN:
             clean_db = {k: v for k, v in data.items() if not is_youth_item(v)}
             if len(clean_db) < len(data):
-                save_tournaments_data(DB_FILE, clean_db)
+                save_tournaments_data(ACTIVE_DB_FILE, clean_db)
                 data = clean_db
 
         data_filtered = {k: v for k, v in data.items() if not is_youth_item(v)}
-
-        if IS_ADMIN:
-            col_act_upd, col_act_bck = st.columns([1, 1])
-            with col_act_upd:
-                if st.button("🔄 Datenbank aktualisieren (Scraper)", use_container_width=True):
-                    log_container = st.empty()
-                    logs = []
-                    last_msg = ""
-                    with st.status("Verbindung wird hergestellt...", expanded=True) as status:
-                        for log_line in check_for_updates_generator():
-                            logs.append(log_line)
-                            last_msg = log_line
-                            log_container.code("\n".join(logs))
-                            if "VORGANG ABGEBROCHEN" in log_line or "KRITISCHER" in log_line:
-                                status.update(label="Aktualisierung abgebrochen!", state="error", expanded=True)
-                                break
-                        else:
-                            status.update(label="Datenbank erfolgreich aktualisiert!", state="complete", expanded=False)
-                    
-                    st.session_state["last_scrape_feedback"] = last_msg
-                    now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
-                    st.session_state["last_update_override"] = now_str
-                    try:
-                        save_gist_file(LAST_UPDATE_FILE, {"timestamp": now_str})
-                    except Exception:
-                        pass
-
-                    st.cache_data.clear()
-                    st.toast(last_msg, icon="ℹ️")
-                    st.rerun()
-
-            with col_act_bck:
-                st.download_button(
-                    label="💾 Datenbank-Backup herunterladen (JSON)",
-                    data=json.dumps(data_filtered, indent=2, ensure_ascii=False),
-                    file_name=f"badminton_backup_{datetime.date.today().strftime('%Y-%m-%d')}.json",
-                    mime="application/json",
-                    use_container_width=True
-                )
-
-            if "last_scrape_feedback" in st.session_state:
-                fb = st.session_state["last_scrape_feedback"]
-                if "neue(s) Turnier" in fb:
-                    st.success(f"🎉 {fb}")
-                else:
-                    st.info(f"ℹ️ {fb}")
-
         df = pd.DataFrame(data_filtered.values())
         
         fallback_cols = {
@@ -1835,7 +1915,7 @@ elif data is not None:
         vacation_dates = set()
         vacation_notes = {}
         
-        vacations_data = load_vacations()
+        vacations_data = load_vacations(ACTIVE_VACATIONS_FILE)
         for v in vacations_data.values():
             try:
                 v_start_dt = datetime.datetime.strptime(v['start_date'], "%d.%m.%Y").date()
@@ -1915,12 +1995,12 @@ elif data is not None:
             with st.expander("🔍 Filter & Suche", expanded=False):
                 col_search, _ = st.columns([1, 1])
                 with col_search:
-                    search_query = st.text_input("Suche nach Turniername, Ort, Partner", placeholder="z. B. Langenfeld, Solingen, Reiz...", key="search_filter").strip()
+                    search_query = st.text_input("Suche nach Turniername, Ort, Partner", placeholder="z. B. Langenfeld, Solingen, Reiz...", key=f"search_filter_{active_profile}").strip()
 
                 st.write("")
                 st.markdown("**Status:**")
-                only_registered = st.checkbox("Turniere, an denen ich angemeldet bin", value=False)
-                only_available = st.checkbox("Turniere, an denen ich mich noch anmelden kann", value=False)
+                only_registered = st.checkbox("Turniere, an denen ich angemeldet bin", value=False, key=f"only_reg_{active_profile}")
+                only_available = st.checkbox("Turniere, an denen ich mich noch anmelden kann", value=False, key=f"only_avail_{active_profile}")
 
             if only_registered or only_available:
                 def row_passes_filter(row):
@@ -2005,10 +2085,13 @@ elif data is not None:
                                     
                             with col_info:
                                 st.markdown(f"### {item['title']}")
-                                render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation_notes, today, is_past=False)
+                                render_styled_tournament_card(
+                                    item, occupied_dates, vacation_dates, vacation_notes, today,
+                                    ACTIVE_PARTNERS_HD, ACTIVE_PARTNERS_MX, is_past=False
+                                )
                                 
                                 if IS_ADMIN:
-                                    render_admin_editor(item, data, is_past=False)
+                                    render_admin_editor(item, data, ACTIVE_DB_FILE, active_profile, ACTIVE_ENABLE_GCAL, is_past=False)
                             
                             with col_link:
                                 st.write("")
@@ -2020,9 +2103,9 @@ elif data is not None:
             st.write("")
             st.write("")
 
-            # Vergangene Turniere (Lazy-Render über Toggle -> verhindert Whitescreen beim Reload)
+            # Vergangene Turniere
             st.subheader(f"🕰️ Vergangene Turniere ({len(df_past)})")
-            show_past = st.toggle("Vergangene Turniere anzeigen", value=bool(search_query), key="show_past_toggle")
+            show_past = st.toggle("Vergangene Turniere anzeigen", value=bool(search_query), key=f"show_past_toggle_{active_profile}")
             if show_past:
                 if not df_past.empty:
                     current_month_str = ""
@@ -2046,10 +2129,13 @@ elif data is not None:
                                     
                             with col_info:
                                 st.markdown(f"### {item['title']} *(Beendet)*")
-                                render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation_notes, today, is_past=True)
+                                render_styled_tournament_card(
+                                    item, occupied_dates, vacation_dates, vacation_notes, today,
+                                    ACTIVE_PARTNERS_HD, ACTIVE_PARTNERS_MX, is_past=True
+                                )
                                 
                                 if IS_ADMIN:
-                                    render_admin_editor(item, data, is_past=True)
+                                    render_admin_editor(item, data, ACTIVE_DB_FILE, active_profile, ACTIVE_ENABLE_GCAL, is_past=True)
                             
                             with col_link:
                                 st.write("")
@@ -2072,7 +2158,11 @@ elif data is not None:
             st.write("")
             with st.container(border=True):
                 st.markdown('<div class="zeit-opponents-container"></div>', unsafe_allow_html=True)
-                render_opponents_stats()
+                render_opponents_stats(ACTIVE_OPPONENTS_FILE)
 
     else:
-        st.info("Die Datenbank ist erreichbar, enthält aber aktuell noch keine Turniere.")
+        st.info(
+            f"ℹ️ Für **{active_cfg['display_name']}** liegen noch keine eigenen Turnierdaten vor.\n\n"
+            f"Bitte als **{active_cfg['display_name']}** einloggen und oben auf **„🔄 Datenbank aktualisieren“** klicken, "
+            f"um seine Turniere, Statistiken und Gegner-Historie einmalig zu erfassen."
+        )

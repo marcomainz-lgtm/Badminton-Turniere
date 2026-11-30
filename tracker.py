@@ -2,6 +2,7 @@ import os
 import json
 import re
 import time
+import copy
 import hashlib
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -27,25 +28,63 @@ PLAYER_RECORDS_FILE = "player_records.json"
 
 UUID_PATTERN = re.compile(r'([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})')
 
-PLAYER_CONFIG = {
-    "first_name": "Marco",
-    "last_name": "Mainz",
-    "club": "FC Langenfeld",
-    "member_id": "01-166428",
-    "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
-    "patterns": [
-        re.compile(r'\bMarco\s+Mainz\b', re.IGNORECASE),
-        re.compile(r'\bMainz[,\s]+Marco\b', re.IGNORECASE)
-    ],
-    "league_urls": [
-        "https://dbv.turnier.de/sport/league/player?id=925D6245-1FA1-496D-9810-1439487E5801&player=18943",
-        "https://dbv.turnier.de/sport/league/player?id=066F2F48-EF43-47A8-999F-A2021BE81D09&player=21844"
-    ],
-    "tournament_profile_urls": [
-        "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments",
-        "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments/2025"
-    ]
+PLAYERS_CONFIG = {
+    "marco": {
+        "key": "marco",
+        "display_name": "Marco Mainz",
+        "first_name": "Marco",
+        "last_name": "Mainz",
+        "club": "FC Langenfeld",
+        "member_id": "01-166428",
+        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
+        "profile_url": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b",
+        "patterns": [
+            re.compile(r'\bMarco\s+Mainz\b', re.IGNORECASE),
+            re.compile(r'\bMainz[,\s]+Marco\b', re.IGNORECASE)
+        ],
+        "league_urls": [
+            "https://dbv.turnier.de/sport/league/player?id=925D6245-1FA1-496D-9810-1439487E5801&player=18943",
+            "https://dbv.turnier.de/sport/league/player?id=066F2F48-EF43-47A8-999F-A2021BE81D09&player=21844"
+        ],
+        "tournament_profile_urls": [
+            "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments",
+            "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments/2025"
+        ],
+        "db_file": "known_tournaments.json",
+        "opponents_file": "opponent_history.json",
+        "vacations_file": "vacations.json",
+        "last_update_file": "last_update.json",
+        "enable_gcal": True,
+        "ntfy_topic": NTFY_TOPIC,
+    },
+    "pascal": {
+        "key": "pascal",
+        "display_name": "Pascal Ziehe",
+        "first_name": "Pascal",
+        "last_name": "Ziehe",
+        "club": "FC Langenfeld",
+        "member_id": "",
+        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
+        "profile_url": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b",
+        "patterns": [
+            re.compile(r'\bPascal\s+Ziehe\b', re.IGNORECASE),
+            re.compile(r'\bZiehe[,\s]+Pascal\b', re.IGNORECASE)
+        ],
+        "league_urls": [],
+        "tournament_profile_urls": [
+            "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b/tournaments",
+            "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b/tournaments/2025"
+        ],
+        "db_file": "known_tournaments_pascal.json",
+        "opponents_file": "opponent_history_pascal.json",
+        "vacations_file": "vacations_pascal.json",
+        "last_update_file": "last_update_pascal.json",
+        "enable_gcal": False,
+        "ntfy_topic": "",
+    }
 }
+
+PLAYER_CONFIG = PLAYERS_CONFIG["marco"]
 
 IGNORE_OPPONENT_WORDS = {
     'gruppe', 'group', 'starterliste', 'status', 'auslosung', 'verein', 'verband',
@@ -72,14 +111,16 @@ def clean_player_name(raw_name):
     return re.sub(r'\[[A-Za-z]{2,4}\]\s*', '', raw_name).strip()
 
 
-def is_real_player_name(name):
+def is_real_player_name(name, player_cfg=None):
+    if player_cfg is None:
+        player_cfg = PLAYER_CONFIG
     c_name = clean_player_name(name)
     if not c_name or len(c_name) < 4:
         return False
     n_low = c_name.lower()
     if any(re.search(rf'\b{w}\b', n_low) for w in IGNORE_OPPONENT_WORDS):
         return False
-    if any(p.search(c_name) for p in PLAYER_CONFIG["patterns"]):
+    if any(p.search(c_name) for p in player_cfg["patterns"]):
         return False
     return True
 
@@ -120,6 +161,46 @@ def init_session():
     except Exception as e:
         print(f"Hinweis Cookie-Wall Init: {e}")
     return session
+
+
+def auto_discover_player_meta(session, player_cfg):
+    """Ermittelt automatisch Mitglieds-ID, Verein und Liga-URLs aus dem turnier.de-Spielerprofil."""
+    prof_url = player_cfg.get("profile_url", "").rstrip("/")
+    if not prof_url:
+        return
+    if player_cfg.get("member_id") and player_cfg.get("league_urls"):
+        return
+
+    headers = get_headers()
+    found_leagues = set(player_cfg.get("league_urls", []))
+
+    for check_url in [prof_url, f"{prof_url}/leagues"]:
+        try:
+            r = session.get(check_url, headers=headers, timeout=9)
+            if r.status_code != 200:
+                continue
+
+            if not player_cfg.get("member_id"):
+                m_mem = re.search(r'\((\d{2}-\d{4,8})\)', r.text)
+                if m_mem:
+                    player_cfg["member_id"] = m_mem.group(1)
+
+            soup = BeautifulSoup(r.content, 'html.parser')
+
+            for a in soup.find_all('a', href=re.compile(r'/sport/league/player', re.I)):
+                l_full = urllib.parse.urljoin("https://dbv.turnier.de", a['href'])
+                found_leagues.add(l_full)
+
+            if check_url == prof_url:
+                for a in soup.find_all('a', href=re.compile(r'/club/|/team/|club\.aspx|team\.aspx', re.I)):
+                    c_txt = a.get_text().strip()
+                    if len(c_txt) > 3 and not re.search(r'ausrichter|suche|find|deutschland|verband', c_txt, re.I):
+                        player_cfg["club"] = re.sub(r'\s*\d+$', '', c_txt).strip()
+                        break
+        except Exception as e:
+            print(f"Hinweis Profil-Erkennung ({check_url}): {e}")
+
+    player_cfg["league_urls"] = sorted(found_leagues)
 
 
 def get_tournament_description(session, tournament_url):
@@ -225,13 +306,13 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
     if isinstance(cached, dict):
         fetched_at = cached.get("_fetched_at", 0)
         has_valid_record = cached.get("record") not in ["0:0", "-", ""]
-        # Gecachte Profile (auch "0:0") für 7 Tage wiederverwenden -> vermeidet wiederholte 3-fach Requests
         if has_valid_record or (now_ts - fetched_at) < 7 * 86400:
             return cached
 
     known_profiles = {
         "Michael Hansen": "https://dbv.turnier.de/player-profile/E3A6AB74-B6AB-4D7D-9F06-D0C75DCCA67C",
-        "Marco Mainz": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b"
+        "Marco Mainz": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b",
+        "Pascal Ziehe": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b"
     }
 
     profile_url = known_profiles.get(c_name)
@@ -327,13 +408,16 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
     return details
 
 
-def harvest_opponent_history(session):
+def harvest_opponent_history(session, player_cfg=None):
+    if player_cfg is None:
+        player_cfg = PLAYER_CONFIG
+
     history = {}
     seen_matches = set()
     headers = get_headers()
     
     # 1. Ligaspiele erfassen
-    for l_url in PLAYER_CONFIG["league_urls"]:
+    for l_url in player_cfg.get("league_urls", []):
         try:
             r = session.get(l_url, headers=headers, timeout=10)
             if r.status_code == 200:
@@ -347,8 +431,8 @@ def harvest_opponent_history(session):
                         t2_text = tds[5].get_text(separator=' ')
                         score_text = tds[6].get_text().strip()
                         
-                        in_t1 = any(p.search(t1_text) for p in PLAYER_CONFIG["patterns"])
-                        in_t2 = any(p.search(t2_text) for p in PLAYER_CONFIG["patterns"])
+                        in_t1 = any(p.search(t1_text) for p in player_cfg["patterns"])
+                        in_t2 = any(p.search(t2_text) for p in player_cfg["patterns"])
                         if not in_t1 and not in_t2:
                             continue
                             
@@ -358,7 +442,7 @@ def harvest_opponent_history(session):
                         
                         opp_td = tds[3] if in_t2 else tds[5]
                         opp_links = [clean_player_name(a.get_text().strip()) for a in opp_td.find_all('a') if 'player.aspx' in a.get('href', '').lower()]
-                        opponents = [n for n in opp_links if is_real_player_name(n)]
+                        opponents = [n for n in opp_links if is_real_player_name(n, player_cfg)]
                         
                         opp_team_name = ""
                         tm_link = opp_td.find('a', href=re.compile(r'team', re.I))
@@ -405,27 +489,27 @@ def harvest_opponent_history(session):
             print(f"Fehler bei Liga-Erfassung: {e}")
 
     # 2. Turnierspiele erfassen
-    for t_url in PLAYER_CONFIG["tournament_profile_urls"]:
+    for t_url in player_cfg.get("tournament_profile_urls", []):
         try:
             r = session.get(t_url, headers=headers, timeout=10)
             if r.status_code == 200:
                 soup = BeautifulSoup(r.content, 'html.parser')
                 for match_box in soup.find_all(class_=re.compile(r'\bmatch\b')):
                     txt = match_box.get_text(separator=' ')
-                    if any(p.search(txt) for p in PLAYER_CONFIG["patterns"]):
+                    if any(p.search(txt) for p in player_cfg["patterns"]):
                         rows = [el for el in match_box.find_all('div') if el.get('class') and 'match__row' in el.get('class') and 'match__row-wrapper' not in el.get('class') and 'match__row-title' not in el.get('class')]
                         if len(rows) >= 2:
                             r0_txt = rows[0].get_text(separator=' ')
-                            marco_in_r0 = any(p.search(r0_txt) for p in PLAYER_CONFIG["patterns"])
-                            my_row = rows[0] if marco_in_r0 else rows[1]
-                            opp_row = rows[1] if marco_in_r0 else rows[0]
+                            me_in_r0 = any(p.search(r0_txt) for p in player_cfg["patterns"])
+                            my_row = rows[0] if me_in_r0 else rows[1]
+                            opp_row = rows[1] if me_in_r0 else rows[0]
                             
                             my_row_txt = ' ' + my_row.get_text(separator=' ') + ' '
                             won = bool(' W ' in my_row_txt or 'match__row--winner' in (my_row.get('class') or []))
                             if ' L ' in my_row_txt:
                                 won = False
                             
-                            opp_links = [clean_player_name(a.get_text().strip()) for a in opp_row.find_all('a') if is_real_player_name(a.get_text().strip())]
+                            opp_links = [clean_player_name(a.get_text().strip()) for a in opp_row.find_all('a') if is_real_player_name(a.get_text().strip(), player_cfg)]
                             score_str = clean_badminton_scores(txt, won)
 
                             if not score_str or len(score_str.split(':')) < 2:
@@ -510,7 +594,9 @@ def evaluate_single_player(details, h2h_matches):
     return "🟡 Schlagbar", 45
 
 
-def check_player_subpages(session, t_id, existing_entry, opp_history=None, player_records=None, player_cache_lock=None, today=None):
+def check_player_subpages(session, t_id, existing_entry, player_cfg=None, opp_history=None, player_records=None, player_cache_lock=None, today=None):
+    if player_cfg is None:
+        player_cfg = PLAYER_CONFIG
     if not opp_history or not isinstance(opp_history, dict):
         opp_history = {}
     if player_records is None:
@@ -551,17 +637,17 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                     ev_responses = list(ev_pool.map(fetch_ev, valid_events))
 
             for event_name, r_ev in ev_responses:
-                if r_ev and r_ev.status_code == 200 and any(p.search(r_ev.text) for p in PLAYER_CONFIG["patterns"]):
+                if r_ev and r_ev.status_code == 200 and any(p.search(r_ev.text) for p in player_cfg["patterns"]):
                     updates["registered"] = True
                     field_name = extract_field_name(event_name)
                     soup_ev = BeautifulSoup(r_ev.content, 'html.parser')
                     
-                    # 1. Marco & Partner erkennen
+                    # 1. Spieler & Partner erkennen
                     for tr in soup_ev.find_all('tr'):
                         tr_txt = tr.get_text(separator=' | ')
-                        if any(p.search(tr_txt) for p in PLAYER_CONFIG["patterns"]):
+                        if any(p.search(tr_txt) for p in player_cfg["patterns"]):
                             p_links = [clean_player_name(a.get_text().strip()) for a in tr.find_all('a', href=re.compile(r'player', re.I))]
-                            partner_cands = [n for n in p_links if is_real_player_name(n)]
+                            partner_cands = [n for n in p_links if is_real_player_name(n, player_cfg)]
                             found_partner = partner_cands[0] if partner_cands else ""
                             
                             if re.search(r'\b(HD|Herrendoppel|MD)\b', event_name, re.I):
@@ -622,7 +708,7 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                                     continue
                                 seen_team_keys.add(team_key)
                                 
-                                is_my_team = any(any(p.search(pl) for p in PLAYER_CONFIG["patterns"]) for pl in player_names)
+                                is_my_team = any(any(p.search(pl) for p in player_cfg["patterns"]) for pl in player_names)
                                 
                                 seed_str = ""
                                 if len(tds) >= 3:
@@ -670,10 +756,10 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
 
                         for p_obj in t_item["players"]:
                             p_name = p_obj["name"]
-                            is_marco = any(pat.search(p_name) for pat in PLAYER_CONFIG["patterns"])
+                            is_me = any(pat.search(p_name) for pat in player_cfg["patterns"])
                             p_details = fetched_profiles.get(p_name, {})
                             
-                            p_h2h = opp_history.get(p_name, []) if not is_marco else []
+                            p_h2h = opp_history.get(p_name, []) if not is_me else []
                             p_w = sum(1 for m in p_h2h if m["won"])
                             p_l = len(p_h2h) - p_w
                             if not is_mine:
@@ -682,12 +768,12 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                                 if p_l > 0: team_has_loss = True
                                 if p_w > 0: team_has_win = True
 
-                            p_h2h_str = f"{p_w}-{p_l}" if (len(p_h2h) > 0 and not is_marco) else "-"
+                            p_h2h_str = f"{p_w}-{p_l}" if (len(p_h2h) > 0 and not is_me) else "-"
 
                             h2h_link = ""
                             opp_mid = p_details.get("member_id", "")
-                            if opp_mid and PLAYER_CONFIG.get("member_id") and not is_marco:
-                                h2h_link = f"https://dbv.turnier.de/head-2-head?OrganizationCode={PLAYER_CONFIG['org_code']}&T1P1MemberID={opp_mid}&T2P1MemberID={PLAYER_CONFIG['member_id']}"
+                            if opp_mid and player_cfg.get("member_id") and not is_me:
+                                h2h_link = f"https://dbv.turnier.de/head-2-head?OrganizationCode={player_cfg['org_code']}&T1P1MemberID={opp_mid}&T2P1MemberID={player_cfg['member_id']}"
 
                             if is_mine:
                                 badge, p_score = ("👤 Dein Team", 0)
@@ -700,8 +786,8 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
 
                             club_found = p_details.get("club", "-")
                             if club_found in ["-", ""]:
-                                if is_marco:
-                                    club_found = PLAYER_CONFIG["club"]
+                                if is_me:
+                                    club_found = player_cfg.get("club", "-")
                                 else:
                                     for m in p_h2h:
                                         if m.get("club"):
@@ -716,7 +802,7 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                                 "record": p_details.get("record", "0:0"),
                                 "h2h_str": p_h2h_str,
                                 "h2h_link": h2h_link,
-                                "is_me": is_marco
+                                "is_me": is_me
                             })
 
                         team_final_score = max_player_score
@@ -801,10 +887,10 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
                     # Nächstes / Letztes Spiel
                     for tr in soup_ev.find_all('tr'):
                         tr_txt = tr.get_text(separator=' ')
-                        if any(p.search(tr_txt) for p in PLAYER_CONFIG["patterns"]):
+                        if any(p.search(tr_txt) for p in player_cfg["patterns"]):
                             p_links = [clean_player_name(a.get_text().strip()) for a in tr.find_all('a', href=re.compile(r'player', re.I))]
                             cur_partner = updates.get("partner_hd") or updates.get("partner_mx") or existing_entry.get("partner_hd", "")
-                            opponents = [n for n in p_links if is_real_player_name(n) and n != cur_partner]
+                            opponents = [n for n in p_links if is_real_player_name(n, player_cfg) and n != cur_partner]
                             
                             score_m = re.search(r'\b\d{1,2}-\d{1,2}\b(?:\s+\d{1,2}-\d{1,2})*', tr_txt)
                             time_m = re.search(r'\b(?:Mo|Di|Mi|Do|Fr|Sa|So)?\s*\d{1,2}\.\d{1,2}\.?\s+\d{1,2}:\d{2}\b', tr_txt)
@@ -832,18 +918,18 @@ def check_player_subpages(session, t_id, existing_entry, opp_history=None, playe
         winners_url = f"https://dbv.turnier.de/sport/winners.aspx?id={t_id}"
         try:
             r_win = session.get(winners_url, headers=headers, timeout=8)
-            if r_win.status_code == 200 and any(p.search(r_win.text) for p in PLAYER_CONFIG["patterns"]):
+            if r_win.status_code == 200 and any(p.search(r_win.text) for p in player_cfg["patterns"]):
                 soup_win = BeautifulSoup(r_win.content, 'html.parser')
                 for table in soup_win.find_all('table'):
                     t_text = table.get_text()
-                    if any(p.search(t_text) for p in PLAYER_CONFIG["patterns"]):
+                    if any(p.search(t_text) for p in player_cfg["patterns"]):
                         disc_key = "hd"
                         if re.search(r'\b(Einzel|HE|MS)\b', t_text, re.I): disc_key = "he"
                         elif re.search(r'\b(Mixed|MX|XD)\b', t_text, re.I): disc_key = "mx"
 
                         for row in table.find_all('tr'):
                             row_t = row.get_text()
-                            if any(p.search(row_t) for p in PLAYER_CONFIG["patterns"]):
+                            if any(p.search(row_t) for p in player_cfg["patterns"]):
                                 if re.search(r'\b1\b|Winner|Sieger', row_t, re.I): updates[f"placement_{disc_key}"] = "🥇 1. Platz"
                                 elif re.search(r'\b2\b|Runner|Zweiter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥈 2. Platz"
                                 elif re.search(r'\b3\b|3/4|Semi|Dritter', row_t, re.I): updates[f"placement_{disc_key}"] = "🥉 3. Platz"
@@ -867,7 +953,6 @@ def scrape_tournaments(s):
     max_pages = 25
 
     today = datetime.date.today()
-    # Rollendes 30-Tage-Delta-Load bis Ende nächstes Jahr
     start_filter = (today - datetime.timedelta(days=30)).strftime("%Y-%m-%dT00:00")
     end_filter = f"{max(today.year + 1, 2027)}-12-31T23:59"
 
@@ -1184,7 +1269,6 @@ def sync_tournaments_to_gcal(known_tournaments):
         e_dt = parse_date_safe(t_item.get("end_date")) or parse_date_safe(t_item.get("start_date"))
         if not e_dt:
             continue
-        # Nur aktuelle / zukünftige Turniere (oder bereits verknüpfte der letzten 7 Tage) synchronisieren
         if e_dt < (today - datetime.timedelta(days=7)) and not t_item.get("gcal_event_id"):
             continue
         if sync_mode == "registered" and not t_item.get("registered"):
@@ -1218,8 +1302,8 @@ def sync_tournaments_to_gcal(known_tournaments):
     return f"📅 Google Kalender synchronisiert: {created_cnt} neu eingetragen, {updated_cnt} aktualisiert."
 
 
-def send_push_notification(new_items):
-    if not new_items:
+def send_push_notification(new_items, ntfy_topic):
+    if not new_items or not ntfy_topic:
         return
 
     count = len(new_items)
@@ -1233,7 +1317,7 @@ def send_push_notification(new_items):
     
     try:
         requests.post(
-            f"https://ntfy.sh/{NTFY_TOPIC}",
+            f"https://ntfy.sh/{ntfy_topic}",
             data=message.encode('utf-8'),
             headers={
                 "Title": f"{count} neue(s) Badminton-Turnier(e) gefunden!",
@@ -1246,36 +1330,59 @@ def send_push_notification(new_items):
         print(f"Fehler beim Senden der Push-Nachricht: {e}")
 
 
-def check_for_updates():
-    for _ in check_for_updates_generator():
-        pass
+def check_for_updates(player_key=None):
+    keys = [player_key] if player_key else list(PLAYERS_CONFIG.keys())
+    for k in keys:
+        for _ in check_for_updates_generator(player_key=k):
+            pass
 
 
-def check_for_updates_generator():
-    yield "Verbinde mit zentraler Cloud-Datenbank (GitHub Gist)..."
-    
-    try:
-        known_tournaments = load_gist_file(DB_FILE)
-        if not isinstance(known_tournaments, dict):
-            known_tournaments = {}
-        yield f"✅ Datenbank geladen ({len(known_tournaments)} bekannte Turniere)."
-    except Exception as e:
-        yield f"🚨 KRITISCHER DATENBANKFEHLER: {e}"
+def check_for_updates_generator(player_key="marco"):
+    if player_key not in PLAYERS_CONFIG:
+        yield f"🚨 Unbekanntes Spielerprofil: {player_key}"
         return
 
-    session = init_session()
-    
-    yield "Lade persönliche Match-Historie (Liga & Turniere) für Marco Mainz..."
+    player_cfg = copy.deepcopy(PLAYERS_CONFIG[player_key])
+    db_file = player_cfg["db_file"]
+    opponents_file = player_cfg["opponents_file"]
+    last_update_file = player_cfg["last_update_file"]
+    display_name = player_cfg["display_name"]
+
+    yield f"Verbinde mit Cloud-Datenbank (GitHub Gist) für {display_name}..."
+
     try:
-        opp_history = harvest_opponent_history(session)
-        save_gist_file(OPPONENTS_FILE, opp_history)
-        with open(OPPONENTS_FILE, 'w', encoding='utf-8') as f:
+        known_tournaments = load_gist_file(db_file)
+        if not isinstance(known_tournaments, dict):
+            known_tournaments = {}
+        yield f"✅ Datenbank geladen ({len(known_tournaments)} bekannte Turniere für {display_name})."
+    except Exception as e:
+        # Für neue Profile prüfen, ob Gist grundsätzlich erreichbar ist (über Marcos Hauptdatei)
+        if player_key != "marco":
+            try:
+                _ = load_gist_file(DB_FILE)
+                known_tournaments = {}
+                yield f"🆕 Neues Profil für {display_name} initialisiert."
+            except Exception as inner_e:
+                yield f"🚨 KRITISCHER DATENBANKFEHLER: {inner_e}"
+                return
+        else:
+            yield f"🚨 KRITISCHER DATENBANKFEHLER: {e}"
+            return
+
+    session = init_session()
+    auto_discover_player_meta(session, player_cfg)
+
+    yield f"Lade persönliche Match-Historie (Liga & Turniere) für {display_name}..."
+    try:
+        opp_history = harvest_opponent_history(session, player_cfg)
+        save_gist_file(opponents_file, opp_history)
+        with open(opponents_file, 'w', encoding='utf-8') as f:
             json.dump(opp_history, f, indent=2, ensure_ascii=False)
         yield f"🎯 Match-Archiv aktiv: {len(opp_history)} verschiedene Konkurrenten erfasst!"
     except Exception as e:
         yield f"Hinweis Match-Archiv: {e}. Nutze bestehende Daten."
         try:
-            opp_history = load_gist_file(OPPONENTS_FILE) or {}
+            opp_history = load_gist_file(opponents_file) or {}
         except Exception:
             opp_history = {}
 
@@ -1297,9 +1404,8 @@ def check_for_updates_generator():
     new_tournaments = []
     player_cache_lock = threading.Lock()
     
-    yield "Gleiche Konkurrenzen, Starterlisten & H2H-Duelle parallel ab..."
+    yield f"Gleiche Konkurrenzen, Starterlisten & H2H-Duelle für {display_name} parallel ab..."
 
-    # Aufgabenliste aufbauen: neue + bestehende Turniere (ohne doppelte Prüfung!)
     tasks = []
     seen_task_ids = set()
 
@@ -1309,7 +1415,6 @@ def check_for_updates_generator():
         is_new = t_id not in known_tournaments
         tasks.append((t_id, t, is_new))
 
-    # Auch bereits bekannte, gemeldete Turniere berücksichtigen, die evtl. außerhalb des 30-Tage-Fensters liegen aber noch nicht final gesynct wurden
     for t_id, old_t in known_tournaments.items():
         if t_id not in seen_task_ids and old_t.get("registered"):
             end_dt = parse_date_safe(old_t.get("end_date"))
@@ -1323,7 +1428,7 @@ def check_for_updates_generator():
         logs = []
 
         if is_new:
-            entry = dict(t_scraped)
+            entry = copy.deepcopy(t_scraped)
             entry["description"] = get_tournament_description(session, entry["link"])
             if entry["description"]:
                 sch = auto_detect_schedule_and_deadline(entry["description"])
@@ -1332,7 +1437,7 @@ def check_for_updates_generator():
                         entry[k] = sch[k]
 
             sub_updates = check_player_subpages(
-                session, t_id, entry, opp_history, player_records,
+                session, t_id, entry, player_cfg, opp_history, player_records,
                 player_cache_lock=player_cache_lock, today=today
             )
             entry.update(sub_updates)
@@ -1350,8 +1455,7 @@ def check_for_updates_generator():
 
             return t_id, entry, True, logs
         else:
-            old_t = dict(known_tournaments[t_id])
-            # Falls von current_list aktualisiert: Metadaten auffrischen
+            old_t = copy.deepcopy(known_tournaments[t_id])
             if t_scraped is not known_tournaments[t_id]:
                 desc = old_t.get('description', '') or get_tournament_description(session, t_scraped["link"])
                 old_t.update({
@@ -1378,7 +1482,7 @@ def check_for_updates_generator():
                 return t_id, old_t, False, logs
 
             sub_updates = check_player_subpages(
-                session, t_id, old_t, opp_history, player_records,
+                session, t_id, old_t, player_cfg, opp_history, player_records,
                 player_cache_lock=player_cache_lock, today=today
             )
             if sub_updates.get("registered") and not old_t.get("registered"):
@@ -1411,25 +1515,29 @@ def check_for_updates_generator():
                 except Exception as e:
                     print(f"Fehler bei Turnier-Verarbeitung: {e}")
 
-    # Google Kalender Sync
-    gcal_msg = sync_tournaments_to_gcal(known_tournaments)
-    yield gcal_msg
+    # Google Kalender Sync (nur wenn für dieses Profil aktiviert)
+    if player_cfg.get("enable_gcal"):
+        gcal_msg = sync_tournaments_to_gcal(known_tournaments)
+        yield gcal_msg
+    else:
+        yield f"ℹ️ Google Kalender Sync für {display_name} deaktiviert."
 
     try:
-        save_gist_file(DB_FILE, known_tournaments)
+        save_gist_file(db_file, known_tournaments)
         save_gist_file(PLAYER_RECORDS_FILE, player_records)
         now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
-        save_gist_file("last_update.json", {"timestamp": now_str})
-        yield "💾 Änderungen erfolgreich in GitHub Gist gespeichert."
+        save_gist_file(last_update_file, {"timestamp": now_str})
+        yield f"💾 Änderungen für {display_name} erfolgreich in GitHub Gist gespeichert."
     except Exception as e:
         yield f"🚨 FEHLER BEIM SPEICHERN IM GIST: {e}"
         return
 
     if new_tournaments:
-        yield f"Fertig! {len(new_tournaments)} neue(s) Turnier(e) gefunden."
-        send_push_notification(new_tournaments)
+        yield f"Fertig! {len(new_tournaments)} neue(s) Turnier(e) für {display_name} gefunden."
+        if player_cfg.get("ntfy_topic"):
+            send_push_notification(new_tournaments, player_cfg["ntfy_topic"])
     else:
-        yield "Fertig! Alle Starterlisten, Zeitpläne, Kalender & Duelle synchronisiert."
+        yield f"Fertig! Alle Starterlisten, Zeitpläne & Duelle für {display_name} synchronisiert."
 
 
 if __name__ == "__main__":
