@@ -5,6 +5,7 @@ import os
 import datetime
 import html
 import re
+import urllib.parse
 from zoneinfo import ZoneInfo
 import plotly.graph_objects as go
 from gist_db import load_gist_file, save_gist_file, DatabaseConnectionError
@@ -16,6 +17,7 @@ def clean_html(html_str: str) -> str:
 
 # --- PROFIL-KONFIGURATION FÜR MULTI-USER (GEMEINSAME TURNIERDATENBANK) ---
 BASE_DB_FILE = "known_tournaments.json"
+PLAYER_RECORDS_FILE = "player_records.json"
 
 PERSONAL_DEFAULTS = {
     "registered": False,
@@ -43,6 +45,8 @@ PROFILES = {
     "marco": {
         "key": "marco",
         "display_name": "Marco Mainz",
+        "member_id": "01-166428",
+        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
         "overlay_file": None,
         "opponents_file": "opponent_history.json",
         "vacations_file": "vacations.json",
@@ -64,6 +68,8 @@ PROFILES = {
     "pascal": {
         "key": "pascal",
         "display_name": "Pascal Ziehe",
+        "member_id": "",
+        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
         "overlay_file": "player_data_pascal.json",
         "opponents_file": "opponent_history_pascal.json",
         "vacations_file": "vacations_pascal.json",
@@ -160,6 +166,14 @@ def load_opponents_data(opponents_file):
         except Exception:
             pass
     return {}
+
+@st.cache_data(ttl=60)
+def load_player_records():
+    try:
+        res = load_gist_file(PLAYER_RECORDS_FILE)
+        return res if isinstance(res, dict) else {}
+    except Exception:
+        return {}
 
 
 # --- SICHERER IMPORT MIT AUTOMATISCHEM FALLBACK ---
@@ -273,7 +287,6 @@ st.markdown(
         margin-bottom: auto !important;
     }
 
-    /* Kopfzeile: Profil-Umschalter + Login, komplett mobil-kompatibel */
     div[data-testid="stHorizontalBlock"]:has(.login-row-marker) {
         align-items: center !important;
         margin-bottom: 8px !important;
@@ -621,6 +634,14 @@ st.markdown(
         border: 1px solid rgba(255, 255, 255, 0.1);
         color: #cbd5e1;
     }
+    .opp-link:hover {
+        text-decoration: underline !important;
+        color: #38bdf8 !important;
+    }
+    .opp-h2h-badge:hover {
+        filter: brightness(1.2);
+        border-color: rgba(56, 189, 248, 0.5) !important;
+    }
     </style>
     """,
     unsafe_allow_html=True
@@ -715,7 +736,6 @@ def get_last_update_str(last_update_file, db_file, profile_key):
     cached_ts = load_last_update_cached(last_update_file)
     if cached_ts:
         return cached_ts
-    # Fallback auf das Haupt-Update-Datum (da Turnierdatenbank geteilt wird)
     shared_ts = load_last_update_cached("last_update.json")
     if shared_ts:
         return shared_ts
@@ -731,7 +751,6 @@ def get_last_update_str(last_update_file, db_file, profile_key):
 last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, BASE_DB_FILE, active_profile)
 st.caption(f"🕒 Letztes Update ({active_cfg['display_name']}): {last_retrieved_str}")
 
-# Urlaubsplaner (Admin des jeweiligen Profils)
 if IS_ADMIN:
     with st.expander(f"🌴 Urlaubsplaner – {active_cfg['display_name']}", expanded=False):
         st.subheader("Urlaubszeiträume verwalten")
@@ -1218,23 +1237,27 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                 
                 me_badge = ' <span style="font-size:0.65rem; background:#0284c7; color:#fff; padding:1px 4px; border-radius:3px; margin-left:3px;">DU</span>' if is_me else ''
                 
-                name_disp = f"<a href='{p_url}' target='_blank' style='color:#f8fafc; font-weight:700; text-decoration:none;'>{p_name}</a>{me_badge}" if p_url else f"<span style='color:#f8fafc; font-weight:700;'>{p_name}</span>{me_badge}"
+                name_disp = f"<a href='{p_url}' target='_blank' class='opp-link' style='color:#f8fafc; font-weight:700; text-decoration:none;'>{p_name}</a>{me_badge}" if p_url else f"<span style='color:#f8fafc; font-weight:700;'>{p_name}</span>{me_badge}"
                 
                 club_txt = html.escape(str(p.get("club", "-")))
                 c_url = p.get("club_url", "")
                 club_disp = f"<a href='{c_url}' target='_blank' style='color:#94a3b8; text-decoration:none;'>{club_txt}</a>" if c_url else f"{club_txt}"
 
                 rec_disp = html.escape(str(p.get("record", "0:0")))
+                rec_pill = f"<a href='{p_url}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='text-decoration:none;' title='Karriere-Bilanz auf turnier.de öffnen'>{rec_disp}</a>" if p_url else f"<span class='scouting-stat-pill' title='Karriere-Bilanz'>{rec_disp}</span>"
                 
                 h2h_str = str(p.get("h2h_str", "-")).strip()
                 h2h_link = p.get("h2h_link", "")
-                if h2h_str != "-":
-                    if h2h_link:
-                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;' title='Direkten Vergleich öffnen'>H2H {html.escape(h2h_str)}</a>"
+                if h2h_link:
+                    if h2h_str != "-":
+                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;' title='Direkten Vergleich öffnen'>H2H {html.escape(h2h_str)} ↗</a>"
                     else:
-                        h2h_pill = f"<span class='scouting-stat-pill' style='color:#e2e8f0; font-weight:700;'>H2H {html.escape(h2h_str)}</span>"
+                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#94a3b8; text-decoration:none;' title='Direkten Vergleich auf turnier.de prüfen'>H2H ↗</a>"
                 else:
-                    h2h_pill = "<span class='scouting-stat-pill' style='color:#64748b;'>H2H -</span>"
+                    if h2h_str != "-":
+                        h2h_pill = f"<span class='scouting-stat-pill' style='color:#e2e8f0; font-weight:700;'>H2H {html.escape(h2h_str)}</span>"
+                    else:
+                        h2h_pill = "<span class='scouting-stat-pill' style='color:#64748b;'>H2H -</span>"
 
                 player_rows_html.append(f"""
                 <div class="scouting-player-row">
@@ -1243,7 +1266,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                         <div style="font-size: 0.72rem; color: #94a3b8; line-height: 1.2; word-break: break-word;">{club_disp}</div>
                     </div>
                     <div class="scouting-player-stats">
-                        <span class="scouting-stat-pill" title="Karriere-Bilanz">{rec_disp}</span>
+                        {rec_pill}
                         {h2h_pill}
                     </div>
                 </div>
@@ -1600,12 +1623,18 @@ def render_city_hotspots(df, today):
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- LIEBLINGSGEGNER & ANGSTGEGNER ---
-def render_opponents_stats(opponents_file):
+# --- LIEBLINGSGEGNER & ANGSTGEGNER (INKL. PROFIL- & HEAD-TO-HEAD-LINKS) ---
+def render_opponents_stats(opponents_file, player_cfg, player_records):
     opp_history = load_opponents_data(opponents_file)
     if not opp_history:
         st.info("Noch keine Gegner-Historie verfügbar.")
         return
+
+    my_mid = player_cfg.get("member_id") or player_records.get(player_cfg["display_name"], {}).get("member_id", "")
+    org_code = player_cfg.get("org_code", "E3B0DC28-EDDE-426A-9DD9-600D26DCF680")
+
+    # Schnelle Lookup-Tabelle (auch unabhängig von Groß-/Kleinschreibung)
+    records_lower = {k.lower(): v for k, v in player_records.items() if isinstance(v, dict)}
 
     opp_stats = []
     for opp_name, matches in opp_history.items():
@@ -1621,7 +1650,8 @@ def render_opponents_stats(opponents_file):
             "losses": losses,
             "total": total,
             "win_ratio": wins / total,
-            "diff": wins - losses
+            "diff": wins - losses,
+            "matches": matches
         })
 
     if not opp_stats:
@@ -1644,12 +1674,48 @@ def render_opponents_stats(opponents_file):
         for i, o in enumerate(items):
             color = "#4ade80" if is_fav else "#f87171"
             score_txt = f"{o['wins']}:{o['losses']}"
-            name_txt = html.escape(o['name'])
-            
+            raw_name = o['name']
+            name_txt = html.escape(raw_name)
+
+            rec_info = player_records.get(raw_name) or records_lower.get(raw_name.lower(), {})
+            prof_url = rec_info.get("profile_url", "") or f"https://dbv.turnier.de/find/player?q={urllib.parse.quote(raw_name)}"
+            opp_mid = rec_info.get("member_id", "")
+
+            h2h_url = ""
+            if opp_mid and my_mid:
+                h2h_url = f"https://dbv.turnier.de/head-2-head?OrganizationCode={org_code}&T1P1MemberID={opp_mid}&T2P1MemberID={my_mid}"
+
+            match_summary = " | ".join(
+                f"{'S' if m.get('won') else 'N'} ({m.get('discipline', '')}): {m.get('score', '')}"
+                for m in o.get("matches", [])[:4]
+            )
+            safe_tooltip = html.escape(match_summary) if match_summary else "Direkten Vergleich auf turnier.de öffnen"
+
+            name_html = (
+                f"<a href='{prof_url}' target='_blank' class='opp-link' "
+                f"style='color:#f8fafc; font-weight:600; text-decoration:none;' "
+                f"title='Spielerprofil von {name_txt} öffnen'>{i+1}. {name_txt}</a>"
+            )
+
+            if h2h_url:
+                score_html = (
+                    f"<a href='{h2h_url}' target='_blank' class='opp-h2h-badge' "
+                    f"style='color:{color}; font-weight:700; font-size:0.82rem; background:rgba(255,255,255,0.04); "
+                    f"border:1px solid rgba(255,255,255,0.08); padding:2px 8px; border-radius:4px; text-decoration:none;' "
+                    f"title='{safe_tooltip}'>{score_txt} ↗</a>"
+                )
+            else:
+                score_html = (
+                    f"<a href='{prof_url}' target='_blank' class='opp-h2h-badge' "
+                    f"style='color:{color}; font-weight:700; font-size:0.82rem; background:rgba(255,255,255,0.04); "
+                    f"border:1px solid rgba(255,255,255,0.08); padding:2px 8px; border-radius:4px; text-decoration:none;' "
+                    f"title='{safe_tooltip}'>{score_txt}</a>"
+                )
+
             rows.append(f"""
             <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.05); font-size:0.83rem;">
-                <span style="color:#f8fafc; font-weight:600;">{i+1}. {name_txt}</span>
-                <span style="color:{color}; font-weight:700; font-size:0.82rem; background:rgba(255,255,255,0.04); padding:2px 8px; border-radius:4px;">{score_txt}</span>
+                {name_html}
+                {score_html}
             </div>
             """)
         return "".join(rows)
@@ -1662,10 +1728,10 @@ def render_opponents_stats(opponents_file):
     card_html = f"""
     <div class="zeit-header-title">
         <span>Gegner-Bilanz • Head-to-Head</span>
-        <span class="zeit-kpi-tag" style="border-color:#38bdf8; color:#38bdf8;">Match-Archiv</span>
+        <span class="zeit-kpi-tag" style="border-color:#38bdf8; color:#38bdf8;">Klick auf Name / Bilanz</span>
     </div>
     <div class="zeit-hero-number">{total_opps} Konkurrenten</div>
-    <div class="zeit-hero-sub">Persönliche Rekorde gegen direkte Gegner (Liga & Turniere)</div>
+    <div class="zeit-hero-sub">Klick auf den Namen öffnet das Profil, Klick auf die Bilanz den direkten Vergleich</div>
     
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 14px;">
         <div style="background: rgba(255,255,255,0.02); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(74, 222, 128, 0.2);">
@@ -1685,7 +1751,7 @@ def render_opponents_stats(opponents_file):
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- ADMIN-EDITOR (Speichert für Marco in base_data, für Pascal nur ins Overlay) ---
+# --- ADMIN-EDITOR ---
 def render_admin_editor(item, base_data, overlay_data, overlay_file, profile_key, enable_gcal=False, is_past=False):
     st.write("---")
     t_id = item['id']
@@ -1856,7 +1922,6 @@ elif base_data is not None:
                 save_tournaments_data(BASE_DB_FILE, clean_db)
                 base_data = clean_db
 
-        # Daten für das aktive Profil zusammenführen
         if ACTIVE_OVERLAY_FILE:
             merged_data = {}
             for t_id, base_t in base_data.items():
@@ -2227,7 +2292,8 @@ elif base_data is not None:
             st.write("")
             with st.container(border=True):
                 st.markdown('<div class="zeit-opponents-container"></div>', unsafe_allow_html=True)
-                render_opponents_stats(ACTIVE_OPPONENTS_FILE)
+                player_records_cache = load_player_records()
+                render_opponents_stats(ACTIVE_OPPONENTS_FILE, active_cfg, player_records_cache)
 
     else:
         st.info("Die Datenbank ist erreichbar, enthält aber aktuell noch keine Turniere.")
