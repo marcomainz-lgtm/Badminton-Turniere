@@ -450,24 +450,11 @@ st.markdown(
         box-sizing: border-box;
     }
     .kpi-label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        color: #94a3b8;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 4px;
+        font-size: 0.72rem; font-weight: 700; color: #94a3b8;
+        text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;
     }
-    .kpi-value {
-        font-size: 1.45rem;
-        font-weight: 800;
-        color: #f8fafc;
-        line-height: 1.15;
-    }
-    .kpi-sub {
-        font-size: 0.74rem;
-        color: #64748b;
-        margin-top: 3px;
-    }
+    .kpi-value { font-size: 1.45rem; font-weight: 800; color: #f8fafc; line-height: 1.15; }
+    .kpi-sub { font-size: 0.74rem; color: #64748b; margin-top: 3px; }
 
     .zeit-header-title {
         font-size: 0.78rem; font-weight: 700; color: #94a3b8; text-transform: uppercase;
@@ -510,36 +497,36 @@ st.markdown(
         box-shadow: 0 0 10px rgba(245, 158, 11, 0.5); border: 1px solid rgba(255, 255, 255, 0.35);
     }
 
-    /* Moderne Dark-Mode Turnierkarte */
+    /* Moderne Dark-Mode Turnierkarte (Logo größer, Titel volle Breite, Link unten rechts) */
     .t-header {
         display: flex;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: 12px;
+        align-items: center;
+        gap: 14px;
         margin-bottom: 8px;
     }
-    .t-header-left {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        min-width: 0;
-        flex: 1 1 auto;
-    }
     .t-logo {
-        width: 46px;
-        height: 46px;
+        width: 64px;
+        height: 64px;
         border-radius: 10px;
-        object-fit: cover;
+        object-fit: contain;
+        padding: 3px;
         flex-shrink: 0;
-        border: 1px solid rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         background: #ffffff;
+        box-sizing: border-box;
+    }
+    @media (max-width: 768px) {
+        .t-logo {
+            width: 54px;
+            height: 54px;
+        }
     }
     .t-title-wrap {
         min-width: 0;
         flex: 1 1 auto;
     }
     .t-title {
-        font-size: 1.04rem;
+        font-size: 1.05rem;
         font-weight: 700;
         color: #f8fafc;
         line-height: 1.25;
@@ -548,28 +535,36 @@ st.markdown(
     .t-meta-line {
         font-size: 0.8rem;
         color: #94a3b8;
-        margin-top: 3px;
+        margin-top: 4px;
         display: flex;
         flex-wrap: wrap;
         gap: 4px 10px;
         align-items: center;
     }
-    .t-link-btn {
-        flex-shrink: 0;
-        font-size: 0.76rem;
-        font-weight: 700;
-        color: #cbd5e1 !important;
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        padding: 5px 10px;
-        border-radius: 8px;
+    .t-footer-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .t-link-subtle {
+        font-size: 0.73rem;
+        font-weight: 600;
+        color: #94a3b8 !important;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 3px 9px;
+        border-radius: 6px;
         text-decoration: none !important;
         white-space: nowrap;
+        margin-left: auto;
         transition: all 0.15s ease;
     }
-    .t-link-btn:hover {
+    .t-link-subtle:hover {
         background: rgba(56, 189, 248, 0.15);
-        border-color: rgba(56, 189, 248, 0.45);
+        border-color: rgba(56, 189, 248, 0.4);
         color: #38bdf8 !important;
     }
     .t-deadline-pill {
@@ -597,7 +592,7 @@ st.markdown(
         flex-wrap: wrap;
         gap: 8px;
         margin-top: 8px;
-        margin-bottom: 6px;
+        margin-bottom: 4px;
     }
     .disc-card-dark {
         flex: 1 1 160px;
@@ -631,89 +626,28 @@ st.markdown(
     .disc-card-dark.is-silver { border-color: #94a3b8 !important; background: rgba(148, 163, 184, 0.12) !important; }
     .disc-card-dark.is-bronze { border-color: #ea580c !important; background: rgba(234, 88, 12, 0.12) !important; }
 
-    .disc-top-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 6px;
-    }
-    .disc-name {
-        font-size: 0.78rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        color: #f8fafc;
-    }
-    .disc-day-chip {
-        font-size: 0.7rem;
-        font-weight: 700;
-        padding: 1px 6px;
-        border-radius: 4px;
-        background: rgba(255, 255, 255, 0.08);
-        color: #cbd5e1;
-    }
-    .disc-status-txt {
-        font-size: 0.8rem;
-        color: #cbd5e1;
-        line-height: 1.3;
-        word-break: break-word;
-    }
-    .disc-status-txt a {
-        color: #4ade80;
-        text-decoration: underline;
-        font-weight: 600;
-    }
+    .disc-top-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .disc-name { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #f8fafc; }
+    .disc-day-chip { font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: #cbd5e1; }
+    .disc-status-txt { font-size: 0.8rem; color: #cbd5e1; line-height: 1.3; word-break: break-word; }
+    .disc-status-txt a { color: #4ade80; text-decoration: underline; font-weight: 600; }
     .disc-result-badge {
-        display: inline-block;
-        font-size: 0.72rem;
-        font-weight: 700;
-        padding: 2px 7px;
-        border-radius: 5px;
-        margin-top: 2px;
-        width: fit-content;
-        background: rgba(255, 255, 255, 0.08);
-        color: #fde68a;
-        border: 1px solid rgba(251, 191, 36, 0.35);
+        display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+        margin-top: 2px; width: fit-content; background: rgba(255, 255, 255, 0.08); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35);
     }
 
     /* Kompakte Einzeiler-Chips für offene Disziplinen */
-    .disc-open-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        margin-top: 6px;
-    }
-    .disc-open-label {
-        font-size: 0.73rem;
-        color: #64748b;
-        font-weight: 600;
-    }
+    .disc-open-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .disc-open-label { font-size: 0.73rem; color: #64748b; font-weight: 600; }
     .disc-open-chip {
-        font-size: 0.73rem;
-        color: #94a3b8;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px dashed rgba(255, 255, 255, 0.14);
-        padding: 2px 8px;
-        border-radius: 6px;
+        font-size: 0.73rem; color: #94a3b8; background: rgba(255, 255, 255, 0.03);
+        border: 1px dashed rgba(255, 255, 255, 0.14); padding: 2px 8px; border-radius: 6px;
     }
 
     /* Gegnerscouting */
-    .scouting-team-card {
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 8px;
-        padding: 8px 10px;
-        margin-bottom: 7px;
-        width: 100%;
-        box-sizing: border-box;
-    }
-    .scouting-team-header {
-        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
-        gap: 6px; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    }
-    .scouting-player-row {
-        display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0;
-    }
+    .scouting-team-card { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 8px 10px; margin-bottom: 7px; width: 100%; box-sizing: border-box; }
+    .scouting-team-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+    .scouting-player-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
     .scouting-player-info { min-width: 0; flex: 1 1 auto; }
     .scouting-player-stats { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
     .scouting-stat-pill {
@@ -879,9 +813,7 @@ def can_still_register(item, vacation_dates, occupied_dates):
         if dt:
             if dt in vacation_dates:
                 continue
-            has_other_conflict = any(
-                c["title"] != item["title"] for c in occupied_dates.get(dt, [])
-            )
+            has_other_conflict = any(c["title"] != item["title"] for c in occupied_dates.get(dt, []))
             if has_other_conflict:
                 continue
             return True
@@ -972,7 +904,7 @@ def render_next_tournament_spotlight(df_upcoming, today, partners_hd, partners_m
     <div class="spotlight-card">
         <div class="spotlight-top">
             <span class="{pill_cls}">{pill_txt}</span>
-            <a href="{link_url}" target="_blank" class="t-link-btn">Turnierseite ↗</a>
+            <a href="{link_url}" target="_blank" class="t-link-subtle" style="margin-left:0;">turnier.de ↗</a>
         </div>
         <div style="font-size:1.08rem; font-weight:800; color:#f8fafc; line-height:1.25;">{title_esc}</div>
         <div style="font-size:0.82rem; color:#cbd5e1; margin-top:4px;">📅 {date_txt} &nbsp;·&nbsp; 📍 {city_esc}{dist_txt}</div>
@@ -1021,20 +953,18 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     past_tag = " <span style='font-size:0.78rem; color:#64748b; font-weight:500;'>(Beendet)</span>" if is_past else ""
     link_url = html.escape(str(item.get('link', '#')))
 
+    # Header ohne Button rechts -> volle Breite für den Turniertitel!
     header_html = f"""
     <div class="t-header">
-        <div class="t-header-left">
-            <img src="{html.escape(logo_to_show)}" class="t-logo" alt="Logo" />
-            <div class="t-title-wrap">
-                <div class="t-title">{title_esc}{past_tag}</div>
-                <div class="t-meta-line">
-                    <span>📅 {date_range_str}</span>
-                    <span>📍 {city}{dist_str}</span>
-                    <span>🛡️ {org_str}</span>
-                </div>
+        <img src="{html.escape(logo_to_show)}" class="t-logo" alt="Logo" />
+        <div class="t-title-wrap">
+            <div class="t-title">{title_esc}{past_tag}</div>
+            <div class="t-meta-line">
+                <span>📅 {date_range_str}</span>
+                <span>📍 {city}{dist_str}</span>
+                <span>🛡️ {org_str}</span>
             </div>
         </div>
-        <a href="{link_url}" target="_blank" class="t-link-btn">Turnierseite ↗</a>
     </div>
     """
 
@@ -1054,7 +984,6 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             return f"{w_short}, {dt.strftime('%d.%m.')}"
         return html.escape(str(day_val).split(",")[0].strip())
 
-    # Disziplinen auswerten: Highlight-Karten vs. kompakte Einzeiler
     disc_specs = [
         ("he", "👤 Einzel", item.get('day_he', ''), bool(item.get('reg_he', False)), bool(item.get('full_he', False)), "", item.get('placement_he', '').strip(), item.get('field_he', '').strip()),
         ("hd", "👥 Doppel", item.get('day_hd', ''), bool(item.get('reg_hd', False)), bool(item.get('full_hd', False)), item.get('partner_hd', '').strip(), item.get('placement_hd', '').strip(), item.get('field_hd', '').strip()),
@@ -1074,7 +1003,6 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         other_regs = [c for c in occupied_dates.get(dt, []) if c["title"] != item.get('title')] if dt else []
         has_placement = bool(placement and placement != "-- Keine Angabe --")
 
-        # Status-Logik
         card_cls = ""
         status_html = ""
         is_highlight = is_reg or is_full or is_vac or bool(other_regs) or has_placement
@@ -1117,16 +1045,12 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             else:
                 status_html = "Nicht gemeldet"
 
-            # Medaillen-Styling
             res_badge_html = ""
             if has_placement:
                 p_low = placement.lower()
-                if "1." in placement or "gold" in p_low:
-                    card_cls += " is-gold"
-                elif "2." in placement or "silber" in p_low:
-                    card_cls += " is-silver"
-                elif "3." in placement or "bronze" in p_low:
-                    card_cls += " is-bronze"
+                if "1." in placement or "gold" in p_low: card_cls += " is-gold"
+                elif "2." in placement or "silber" in p_low: card_cls += " is-silver"
+                elif "3." in placement or "bronze" in p_low: card_cls += " is-bronze"
                 f_str = f" ({html.escape(field)})" if field and field != "-- Feld wählen --" else ""
                 res_badge_html = f'<div class="disc-result-badge">🏆 {html.escape(placement)}{f_str}</div>'
 
@@ -1145,11 +1069,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             day_suffix = f" ({day_txt})" if day_txt and day_txt != "TBA" else ""
             open_chips.append(f'<span class="disc-open-chip">{d_label}{day_suffix}</span>')
 
-    disciplines_html = ""
-    if highlight_cards:
-        disciplines_html += f'<div class="disc-highlight-grid">{"".join(highlight_cards)}</div>'
-    if open_chips and not is_past:
-        disciplines_html += f'<div class="disc-open-row"><span class="disc-open-label">Offen:</span>{"".join(open_chips)}</div>'
+    disciplines_html = f'<div class="disc-highlight-grid">{"".join(highlight_cards)}</div>' if highlight_cards else ""
 
     notes_val = item.get('notes', '').strip()
     notes_html = f"""
@@ -1267,6 +1187,15 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </details>
         """
 
+    # Fußzeile mit offenen Disziplinen links & kleinem turnier.de-Link rechts
+    open_html = f'<div class="disc-open-row"><span class="disc-open-label">Offen:</span>{"".join(open_chips)}</div>' if (open_chips and not is_past) else '<div></div>'
+    footer_html = f"""
+    <div class="t-footer-row">
+        {open_html}
+        <a href="{link_url}" target="_blank" class="t-link-subtle">turnier.de ↗</a>
+    </div>
+    """
+
     html_out = f"""
     <div class="card-inner-container">
         {header_html}
@@ -1275,6 +1204,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         {notes_html}
         {match_info_html}
         {scouting_html}
+        {footer_html}
     </div>
     """
     st.markdown(clean_html(html_out), unsafe_allow_html=True)
@@ -1653,7 +1583,6 @@ def render_opponents_stats(opp_history, player_cfg, player_records):
     """
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
-    # Durchsuchbare Liste aller Konkurrenten
     with st.expander(f"🔍 Alle {total_opps} Konkurrenten durchsuchen", expanded=False):
         opp_q = st.text_input("Gegnername suchen", placeholder="z. B. Hansen, Müller...", key=f"opp_search_{player_cfg['key']}", label_visibility="collapsed").strip().lower()
         filtered_opps = sorted(
@@ -1903,7 +1832,6 @@ elif base_data is not None:
 
         reg_upcoming_cnt = int(df_upcoming['registered'].sum()) if not df_upcoming.empty else 0
 
-        # Kompakte Status-Leiste ganz oben
         st.markdown(
             clean_html(f"""
             <div class="hero-status-bar">
@@ -1916,7 +1844,6 @@ elif base_data is not None:
             unsafe_allow_html=True
         )
 
-        # Admin-Aktionen kompakt
         if IS_ADMIN:
             col_act_upd, col_act_vac, col_act_bck = st.columns([1.4, 1.1, 1.1])
             with col_act_upd:
@@ -1993,10 +1920,8 @@ elif base_data is not None:
         tab_turniere, tab_analyse = st.tabs(["🏸 Turniere", "📊 Analyse"])
 
         with tab_turniere:
-            # 1. Spotlight für das nächste eigene Turnier
             render_next_tournament_spotlight(df_upcoming, today, ACTIVE_PARTNERS_HD, ACTIVE_PARTNERS_MX)
 
-            # 2. Direkt sichtbare Filter-Pills + Suchfeld
             col_pills, col_search = st.columns([1.4, 1.2], vertical_alignment="center")
             with col_pills:
                 filter_options = ["Alle", "✅ Gemeldet", "🟢 Noch frei"]
@@ -2050,7 +1975,6 @@ elif base_data is not None:
 
             month_names = {1: "Januar", 2: "Februar", 3: "März", 4: "April", 5: "Mai", 6: "Juni", 7: "Juli", 8: "August", 9: "September", 10: "Oktober", 11: "November", 12: "Dezember"}
 
-            # 3. Anstehende Turniere direkt ohne extra Rahmen
             st.subheader(f"📅 Anstehende Turniere ({len(df_upcoming)})")
             if not df_upcoming.empty:
                 current_month_str = ""
@@ -2086,7 +2010,6 @@ elif base_data is not None:
 
             st.write("")
 
-            # 4. Vergangene Turniere (Lazy-Toggle)
             st.subheader(f"🕰️ Vergangene Turniere ({len(df_past)})")
             show_past = st.toggle("Vergangene Turniere anzeigen", value=bool(search_query), key=f"show_past_toggle_{active_profile}")
             if show_past:
@@ -2116,7 +2039,6 @@ elif base_data is not None:
             opp_history_data = load_opponents_data(ACTIVE_OPPONENTS_FILE)
             player_records_cache = load_player_records()
 
-            # 4 KPI-Kacheln ganz oben
             render_analysis_kpis(df, today, opp_history_data)
 
             col_chart_box, col_hotspot_box = st.columns(2)
