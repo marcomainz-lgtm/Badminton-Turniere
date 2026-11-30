@@ -1343,6 +1343,27 @@ def send_push_notification(new_items, ntfy_topic=NTFY_TOPIC):
     except Exception as e:
         print(f"Fehler beim Senden der Push-Nachricht: {e}")
 
+def mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay):
+    synced = 0
+    for t_id, m_entry in known_tournaments.items():
+        partner = str(m_entry.get("partner_hd", "")).lower()
+        if (m_entry.get("reg_hd") or m_entry.get("placement_hd")) and "pascal" in partner and "ziehe" in partner:
+            p_entry = pascal_overlay.setdefault(t_id, {})
+            changed = False
+            for field, val in [
+                ("registered", True),
+                ("reg_hd", True),
+                ("partner_hd", "Marco Mainz"),
+                ("day_hd", m_entry.get("day_hd", "")),
+                ("placement_hd", m_entry.get("placement_hd", "")),
+                ("field_hd", m_entry.get("field_hd", "")),
+            ]:
+                if val and not p_entry.get(field):
+                    p_entry[field] = val
+                    changed = True
+            if changed:
+                synced += 1
+    return synced
 
 def check_for_updates(player_key="marco"):
     for _ in check_for_updates_generator(player_key=player_key):
@@ -1394,6 +1415,9 @@ def check_for_updates_generator(player_key="marco"):
         yield "Lade persönliche Match-Historie (Liga & Turniere) für Pascal Ziehe..."
         try:
             pascal_opp_history = harvest_opponent_history(session, pascal_cfg)
+            synced_cnt = mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay)
+        if synced_cnt:
+            yield f"🤝 {synced_cnt} gemeinsame Doppel-Ergebnisse von Marco auf Pascal übertragen."
             save_gist_file(pascal_cfg["opponents_file"], pascal_opp_history)
             yield f"🎯 Match-Archiv aktiv (Pascal): {len(pascal_opp_history)} Konkurrenten erfasst!"
         except Exception as e:
@@ -1624,6 +1648,9 @@ def check_for_updates_generator(player_key="marco"):
     yield gcal_msg
 
     try:
+        synced_cnt = mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay)
+    if synced_cnt:
+        yield f"🤝 {synced_cnt} gemeinsame Doppel-Ergebnisse von Marco auf Pascal übertragen."
         save_gist_file(DB_FILE, known_tournaments)
         save_gist_file(PASCAL_OVERLAY_FILE, pascal_overlay)
         save_gist_file(PLAYER_RECORDS_FILE, player_records)
