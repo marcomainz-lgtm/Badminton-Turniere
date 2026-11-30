@@ -237,20 +237,29 @@ st.markdown(
     .card-inner-container { font-family: 'Inter', -apple-system, sans-serif; width: 100%; box-sizing: border-box; }
     .js-plotly-plot .plotly, .js-plotly-plot .gl-container, .user-select-none.svg-container { touch-action: pan-y !important; }
 
-    /* Kompaktere vertikale Abstände für Überschriften */
-    .main h2 { margin-top: 0.25rem !important; margin-bottom: 0.35rem !important; }
-    .main h3 { margin-top: 0.6rem !important; margin-bottom: 0.35rem !important; }
-    .main h4 { margin-top: 0.5rem !important; margin-bottom: 0.25rem !important; font-size: 1.02rem !important; color: #cbd5e1 !important; }
+    /* Ruhige Typografie & großzügigere Abstände */
+    .main h2 { margin-top: 0.2rem !important; margin-bottom: 0.15rem !important; font-size: 1.55rem !important; }
+    .month-heading {
+        font-size: 0.88rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: #94a3b8;
+        margin: 22px 0 10px 2px;
+        padding-bottom: 5px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
 
-    /* Expander Styling */
+    /* Expander Styling (ruhig & dezent) */
     div[data-testid="stExpander"] { border: none !important; background: transparent !important; box-shadow: none !important; }
     div[data-testid="stExpander"] > details { border: none !important; background: transparent !important; }
     div[data-testid="stExpander"] > details > summary {
-        background: rgba(255, 255, 255, 0.04) !important;
-        border: 1px solid rgba(255, 255, 255, 0.09) !important;
+        background: rgba(255, 255, 255, 0.03) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
         border-radius: 8px !important;
-        padding: 8px 14px !important;
+        padding: 7px 12px !important;
         color: #94a3b8 !important;
+        font-size: 0.85rem !important;
     }
     div[data-testid="stExpander"] > details > div[data-testid="stExpanderDetails"] {
         padding-left: 0 !important;
@@ -282,85 +291,34 @@ st.markdown(
         div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) > div:last-child {
             flex: 0 0 auto !important;
             width: auto !important;
-            min-width: 105px !important;
+            min-width: 96px !important;
         }
         div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) button {
             white-space: nowrap !important;
         }
     }
 
-    /* Status-Leiste oben (passt kompakt in 1 Zeile auf Mobile) */
-    .hero-status-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        margin-top: 0px;
-        margin-bottom: 10px;
+    /* Schlichte Spotlight-Leiste */
+    .spotlight-minimal {
+        border-left: 3px solid #22d3ee;
+        background: rgba(255, 255, 255, 0.025);
+        padding: 10px 14px;
+        border-radius: 0 8px 8px 0;
+        margin: 8px 0 14px 0;
     }
-    .hero-chip {
-        font-size: 0.74rem;
-        font-weight: 600;
-        color: #cbd5e1;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        padding: 3px 9px;
-        border-radius: 9999px;
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        white-space: nowrap;
-    }
-    .hero-chip-green {
-        color: #86efac;
-        background: rgba(34, 197, 94, 0.12);
-        border-color: rgba(34, 197, 94, 0.3);
-    }
-
-    /* Spotlight Karte */
-    .spotlight-card {
-        background: linear-gradient(135deg, rgba(34, 211, 238, 0.11) 0%, rgba(16, 185, 129, 0.08) 100%);
-        border: 1.5px solid rgba(34, 211, 238, 0.4);
-        border-radius: 14px;
-        padding: 13px 15px;
-        margin-bottom: 12px;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-    }
-    .spotlight-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 6px;
-        flex-wrap: wrap;
-    }
-    .spotlight-pill {
-        font-size: 0.71rem;
-        font-weight: 800;
-        letter-spacing: 0.5px;
+    .spotlight-label {
+        font-size: 0.72rem;
+        font-weight: 700;
         text-transform: uppercase;
-        padding: 3px 10px;
-        border-radius: 9999px;
-        background: rgba(34, 211, 238, 0.18);
-        color: #67e8f9;
-        border: 1px solid rgba(34, 211, 238, 0.45);
+        letter-spacing: 0.6px;
+        color: #22d3ee;
+        margin-bottom: 2px;
     }
-    .spotlight-pill.is-today {
-        background: #ef4444;
-        color: #ffffff;
-        border-color: rgba(255,255,255,0.4);
-    }
-    .spotlight-pill.is-tomorrow {
-        background: #f59e0b;
-        color: #ffffff;
-        border-color: rgba(255,255,255,0.4);
-    }
+    .spotlight-label.is-today { color: #f87171; }
+    .spotlight-label.is-tomorrow { color: #fbbf24; }
 
-    /* Tabs Navigation sauber oben */
-    div[data-baseweb="tab-list"] {
-        gap: 6px !important;
-        margin-bottom: 10px !important;
-    }
+    /* Tabs */
+    div[data-baseweb="tab-list"] { gap: 8px !important; margin-bottom: 10px !important; }
 
     /* Analyse Container */
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
@@ -389,204 +347,162 @@ st.markdown(
         }
     }
 
-    .kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 10px;
-        margin-bottom: 14px;
-    }
-    @media (max-width: 768px) {
-        .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-    }
-    .kpi-tile {
-        background: #12161f;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 12px;
-        padding: 12px 14px;
-        box-sizing: border-box;
-    }
-    .kpi-label {
-        font-size: 0.72rem; font-weight: 700; color: #94a3b8;
-        text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;
-    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+    @media (max-width: 768px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-tile { background: #12161f; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 12px 14px; box-sizing: border-box; }
+    .kpi-label { font-size: 0.72rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
     .kpi-value { font-size: 1.45rem; font-weight: 800; color: #f8fafc; line-height: 1.15; }
     .kpi-sub { font-size: 0.74rem; color: #64748b; margin-top: 3px; }
 
-    .zeit-header-title {
-        font-size: 0.78rem; font-weight: 700; color: #94a3b8; text-transform: uppercase;
-        letter-spacing: 0.6px; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center;
-    }
+    .zeit-header-title { font-size: 0.78rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
     .zeit-hero-number { font-size: 1.6rem; font-weight: 800; color: #f8fafc; line-height: 1.1; margin-bottom: 3px; }
     .zeit-hero-sub { font-size: 0.78rem; color: #64748b; margin-bottom: 10px; }
     .zeit-kpi-row { display: flex; gap: 6px; flex-wrap: wrap; }
-    .zeit-kpi-tag {
-        font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 4px;
-        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: #e2e8f0;
-    }
+    .zeit-kpi-tag { font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: #e2e8f0; }
 
-    /* Spieltag Glow Marker */
+    /* Spieltag Marker */
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.today-card-marker) {
-        border: 2px solid #ef4444 !important;
-        background: #181d28 radial-gradient(circle at top, rgba(239, 68, 68, 0.14) 0%, rgba(24, 29, 40, 0) 75%) !important;
-        box-shadow: 0 0 22px rgba(239, 68, 68, 0.35) !important;
-        border-radius: 14px !important;
+        border: 1.5px solid #ef4444 !important;
+        background: rgba(239, 68, 68, 0.06) !important;
+        border-radius: 12px !important;
     }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.today-card-marker) > div { border: none !important; }
-    .today-glow-badge-container { display: flex; justify-content: center; margin-top: -22px; margin-bottom: 6px; }
-    .today-glow-badge {
-        background-color: #ef4444; color: #ffffff !important; font-size: 0.72rem; font-weight: 800;
-        letter-spacing: 0.4px; padding: 2px 14px; border-radius: 9999px;
-        box-shadow: 0 0 12px rgba(239, 68, 68, 0.6); border: 1px solid rgba(255, 255, 255, 0.35);
-    }
-
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.tomorrow-card-marker) {
-        border: 2px solid #f59e0b !important;
-        background: #181d28 radial-gradient(circle at top, rgba(245, 158, 11, 0.12) 0%, rgba(24, 29, 40, 0) 75%) !important;
-        box-shadow: 0 0 18px rgba(245, 158, 11, 0.3) !important;
-        border-radius: 14px !important;
+        border: 1.5px solid #f59e0b !important;
+        background: rgba(245, 158, 11, 0.05) !important;
+        border-radius: 12px !important;
     }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.tomorrow-card-marker) > div { border: none !important; }
-    .tomorrow-glow-badge-container { display: flex; justify-content: center; margin-top: -22px; margin-bottom: 6px; }
-    .tomorrow-glow-badge {
-        background-color: #f59e0b; color: #ffffff !important; font-size: 0.72rem; font-weight: 800;
-        letter-spacing: 0.4px; padding: 2px 14px; border-radius: 9999px;
-        box-shadow: 0 0 10px rgba(245, 158, 11, 0.5); border: 1px solid rgba(255, 255, 255, 0.35);
-    }
 
-    /* Moderne Dark-Mode Turnierkarte */
+    /* Cleane Turnierkarte: Logo + Titel/Meta + 3 symmetrische Disziplin-Boxen */
     .t-header {
         display: flex;
         align-items: center;
-        gap: 13px;
-        margin-bottom: 8px;
+        gap: 14px;
+        margin-bottom: 12px;
     }
     .t-logo {
-        width: 64px;
-        height: 64px;
-        border-radius: 12px;
+        width: 56px;
+        height: 56px;
+        border-radius: 10px;
         object-fit: contain;
         padding: 4px;
         flex-shrink: 0;
-        border: 1px solid rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.12);
         background: #f8fafc;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
         box-sizing: border-box;
     }
     @media (max-width: 768px) {
-        .t-logo {
-            width: 54px;
-            height: 54px;
-        }
+        .t-logo { width: 48px; height: 48px; }
     }
-    .t-title-wrap {
-        min-width: 0;
-        flex: 1 1 auto;
-    }
+    .t-title-wrap { min-width: 0; flex: 1 1 auto; }
     .t-title {
-        font-size: 1.03rem;
+        font-size: 1.02rem;
         font-weight: 700;
         color: #f8fafc;
-        line-height: 1.25;
+        line-height: 1.3;
         word-break: break-word;
     }
-    .t-meta-line {
+    .t-meta-clean {
         font-size: 0.8rem;
         color: #94a3b8;
-        margin-top: 4px;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 3px 10px;
-        align-items: center;
+        margin-top: 3px;
+        line-height: 1.35;
     }
-    .t-footer-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-top: 8px;
-    }
-    .t-link-subtle {
-        font-size: 0.73rem;
-        font-weight: 600;
-        color: #94a3b8 !important;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        padding: 3px 9px;
-        border-radius: 6px;
-        text-decoration: none !important;
-        white-space: nowrap;
-        margin-left: auto;
-        transition: all 0.15s ease;
-    }
-    .t-link-subtle:hover {
-        background: rgba(34, 211, 238, 0.15);
-        border-color: rgba(34, 211, 238, 0.45);
-        color: #22d3ee !important;
-    }
-    .t-deadline-pill {
-        font-size: 0.73rem;
+    .t-badge-inline {
+        font-size: 0.68rem;
         font-weight: 700;
-        padding: 2px 8px;
-        border-radius: 9999px;
-        background: rgba(245, 158, 11, 0.14);
-        color: #fbbf24;
-        border: 1px solid rgba(245, 158, 11, 0.35);
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        margin-bottom: 6px;
-    }
-    .t-deadline-pill.urgent {
-        background: rgba(239, 68, 68, 0.18);
-        color: #fca5a5;
-        border-color: rgba(239, 68, 68, 0.45);
+        text-transform: uppercase;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 6px;
+        vertical-align: middle;
     }
 
-    /* Dark-Mode Disziplin-Karten */
-    .disc-highlight-grid {
-        display: flex;
-        flex-wrap: wrap;
+    /* Die 3 klassischen Disziplin-Kacheln nebeneinander – clean & dunkel */
+    .disc-trio {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
         gap: 8px;
-        margin-top: 8px;
-        margin-bottom: 4px;
+        margin-top: 4px;
     }
-    .disc-card-dark {
-        flex: 1 1 160px;
-        border-radius: 10px;
-        padding: 9px 12px;
+    @media (max-width: 768px) {
+        .disc-trio { gap: 6px; }
+    }
+    .disc-box {
+        background: rgba(255, 255, 255, 0.025);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 9px 6px;
+        text-align: center;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-        gap: 4px;
+        min-height: 76px;
         box-sizing: border-box;
-        background: rgba(255, 255, 255, 0.03);
-        border: 1px solid rgba(255, 255, 255, 0.1);
     }
-    .disc-card-dark.is-reg { background: rgba(34, 197, 94, 0.11); border: 1.5px solid rgba(34, 197, 94, 0.55); }
-    .disc-card-dark.is-double-booking { background: rgba(239, 68, 68, 0.13); border: 1.5px solid rgba(239, 68, 68, 0.65); }
-    .disc-card-dark.is-vacation { background: rgba(59, 130, 246, 0.1); border: 1px dashed rgba(59, 130, 246, 0.55); }
-    .disc-card-dark.is-conflict { background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.28); }
-    .disc-card-dark.is-gold { border-color: #f59e0b !important; background: rgba(245, 158, 11, 0.12) !important; }
-    .disc-card-dark.is-silver { border-color: #94a3b8 !important; background: rgba(148, 163, 184, 0.12) !important; }
-    .disc-card-dark.is-bronze { border-color: #ea580c !important; background: rgba(234, 88, 12, 0.12) !important; }
-
-    .disc-top-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-    .disc-name { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #f8fafc; }
-    .disc-day-chip { font-size: 0.7rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: #cbd5e1; }
-    .disc-status-txt { font-size: 0.8rem; color: #cbd5e1; line-height: 1.3; word-break: break-word; }
-    .disc-status-txt a { color: #4ade80; text-decoration: underline; font-weight: 600; }
-    .disc-result-badge {
-        display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 5px;
-        margin-top: 2px; width: fit-content; background: rgba(255, 255, 255, 0.08); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.35);
+    .disc-box.is-reg {
+        background: rgba(34, 197, 94, 0.1);
+        border: 1.5px solid rgba(34, 197, 94, 0.55);
     }
+    .disc-box.is-double {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1.5px solid rgba(239, 68, 68, 0.6);
+    }
+    .disc-box.is-vac {
+        background: rgba(59, 130, 246, 0.09);
+        border: 1px dashed rgba(59, 130, 246, 0.45);
+    }
+    .disc-box.is-muted {
+        background: rgba(255, 255, 255, 0.015);
+        border-color: rgba(255, 255, 255, 0.05);
+        opacity: 0.7;
+    }
+    .disc-box.is-gold { border-color: #f59e0b !important; background: rgba(245, 158, 11, 0.1) !important; }
+    .disc-box.is-silver { border-color: #94a3b8 !important; background: rgba(148, 163, 184, 0.1) !important; }
+    .disc-box.is-bronze { border-color: #ea580c !important; background: rgba(234, 88, 12, 0.1) !important; }
 
-    /* Kompakte Einzeiler-Chips für offene Disziplinen */
-    .disc-open-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-    .disc-open-label { font-size: 0.73rem; color: #64748b; font-weight: 600; }
-    .disc-open-chip {
-        font-size: 0.73rem; color: #94a3b8; background: rgba(255, 255, 255, 0.03);
-        border: 1px dashed rgba(255, 255, 255, 0.14); padding: 2px 7px; border-radius: 6px;
+    .disc-box-title {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        color: #94a3b8;
+    }
+    .disc-box.is-reg .disc-box-title { color: #86efac; }
+    .disc-box-day {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #e2e8f0;
+        margin: 3px 0;
+    }
+    .disc-box-day.is-tba { color: #64748b; font-weight: 500; }
+    .disc-box-status {
+        font-size: 0.72rem;
+        color: #64748b;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+    .disc-box.is-reg .disc-box-status { color: #4ade80; font-weight: 600; }
+    .disc-box.is-reg .disc-box-status a { color: #4ade80; text-decoration: underline; }
+    .disc-box.is-double .disc-box-status { color: #fca5a5; font-weight: 600; }
+    .disc-box.is-vac .disc-box-status { color: #93c5fd; }
+
+    .t-footer-clean {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        margin-top: 10px;
+    }
+    .t-link-plain {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #94a3b8 !important;
+        text-decoration: none !important;
+    }
+    .t-link-plain:hover {
+        color: #22d3ee !important;
+        text-decoration: underline !important;
     }
 
     /* Gegnerscouting */
@@ -612,10 +528,10 @@ if 'active_profile' not in st.session_state:
     st.session_state['active_profile'] = 'marco'
 
 profile_keys = list(PROFILES.keys())
-profile_labels = {k: f"👤 {v['display_name']}" for k, v in PROFILES.items()}
+profile_labels = {k: v['display_name'] for k, v in PROFILES.items()}
 
-# --- KOMPAKTE KOPFZEILE (Profil + Login Popover) ---
-col_profile, col_spacer, col_login = st.columns([2.0, 3.2, 1.5])
+# --- SCHLICHTE KOPFZEILE ---
+col_profile, col_spacer, col_login = st.columns([2.0, 3.2, 1.4])
 with col_profile:
     st.markdown('<div class="top-nav-marker"></div>', unsafe_allow_html=True)
     selected_prof = st.selectbox(
@@ -634,11 +550,11 @@ with col_login:
     logged_user = st.session_state['logged_in_user']
     if logged_user:
         logged_name = PROFILES[logged_user]["display_name"].split()[0]
-        if st.button(f"🔓 {logged_name} (Logout)", key="logout_btn", use_container_width=True):
+        if st.button(f"Logout ({logged_name})", key="logout_btn", use_container_width=True):
             st.session_state['logged_in_user'] = None
             st.rerun()
     else:
-        with st.popover("🔐 Login", use_container_width=True):
+        with st.popover("Login", use_container_width=True):
             admin_password = st.text_input("Passwort", type="password", placeholder="Passwort eingeben", key="secret_login")
             login_clicked = st.button("Anmelden", key="login_submit_btn", use_container_width=True)
 
@@ -677,12 +593,6 @@ ACTIVE_ENABLE_GCAL = active_cfg["enable_gcal"]
 
 IS_ADMIN = (st.session_state['logged_in_user'] == active_profile)
 
-st.markdown("## 🏸 Badminton Turniere")
-
-if st.session_state['logged_in_user'] and not IS_ADMIN:
-    logged_disp = PROFILES[st.session_state['logged_in_user']]['display_name']
-    st.info(f"👀 Angemeldet als **{logged_disp}** • Ansicht: **{active_cfg['display_name']}** (Nur-Lese-Modus).")
-
 def get_last_update_str(last_update_file, db_file, profile_key):
     override_key = f"last_update_override_{profile_key}"
     if override_key in st.session_state:
@@ -704,6 +614,13 @@ def get_last_update_str(last_update_file, db_file, profile_key):
 
 last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, BASE_DB_FILE, active_profile)
 short_update_str = re.sub(r'(\d{2}\.\d{2}\.)\d{4}(?:\s*um|\s*,)?\s*(\d{2}:\d{2})\s*Uhr', r'\1 \2', last_retrieved_str)
+
+st.markdown("## Badminton Turniere")
+st.caption(f"Stand: {short_update_str}")
+
+if st.session_state['logged_in_user'] and not IS_ADMIN:
+    logged_disp = PROFILES[st.session_state['logged_in_user']]['display_name']
+    st.info(f"Angemeldet als **{logged_disp}** · Ansicht: **{active_cfg['display_name']}** (Nur-Lese-Modus)")
 
 
 def get_tournament_day_options(start_date_obj, end_date_obj):
@@ -768,35 +685,7 @@ def can_still_register(item, vacation_dates, occupied_dates):
     return False
 
 
-def format_deadline_badge(deadline_str, today):
-    if not deadline_str:
-        return ""
-    dl_clean = deadline_str.strip()
-    urgent = False
-    label = f"Meldeschluss: {dl_clean}"
-    try:
-        m = re.match(r'^(\d{1,2})\.(\d{1,2})\.(\d{4})?$', dl_clean)
-        if m:
-            d, mo = int(m.group(1)), int(m.group(2))
-            yr = int(m.group(3)) if m.group(3) else today.year
-            dl_date = datetime.date(yr, mo, d)
-            diff = (dl_date - today).days
-            if diff == 0:
-                label = "Meldeschluss heute!"
-                urgent = True
-            elif diff == 1:
-                label = "Meldeschluss morgen!"
-                urgent = True
-            elif 1 < diff <= 5:
-                label = f"Meldeschluss in {diff} Tagen ({dl_clean})"
-                urgent = True
-    except Exception:
-        pass
-    cls = "t-deadline-pill urgent" if urgent else "t-deadline-pill"
-    return f'<div class="{cls}">⏰ {html.escape(label)}</div>'
-
-
-def render_next_tournament_spotlight(df_upcoming, today, partners_hd, partners_mx):
+def render_next_tournament_spotlight(df_upcoming, today):
     df_reg_up = df_upcoming[df_upcoming['registered'] == True]
     if df_reg_up.empty:
         return
@@ -811,51 +700,34 @@ def render_next_tournament_spotlight(df_upcoming, today, partners_hd, partners_m
     days_left = (s_dt - today).days
 
     if is_today:
-        pill_cls = "spotlight-pill is-today"
-        pill_txt = "🔴 Heute Spieltag"
+        lbl_cls = "spotlight-label is-today"
+        lbl_txt = "Heute Spieltag"
     elif days_left == 1:
-        pill_cls = "spotlight-pill is-tomorrow"
-        pill_txt = "🟠 Morgen Spieltag"
+        lbl_cls = "spotlight-label is-tomorrow"
+        lbl_txt = "Morgen Spieltag"
     else:
-        pill_cls = "spotlight-pill"
-        pill_txt = f"⏭️ Nächstes Turnier in {days_left} Tagen"
+        lbl_cls = "spotlight-label"
+        lbl_txt = f"Nächstes Turnier · in {days_left} Tagen"
 
     title_esc = html.escape(str(item.get('title', '')))
     city_esc = html.escape(str(item.get('city', '')))
-    dist = item.get('distance')
-    dist_txt = f" ({dist} km)" if dist is not None else ""
     date_txt = s_dt.strftime("%d.%m.%Y") if s_dt == e_dt or pd.isnull(e_dt) else f"{s_dt.strftime('%d.%m.')}–{e_dt.strftime('%d.%m.%Y')}"
-    link_url = html.escape(str(item.get('link', '#')))
 
     discs = []
-    if item.get('reg_he'):
-        d = f" ({item.get('day_he')})" if item.get('day_he') else ""
-        discs.append(f"👤 Einzel{html.escape(d)}")
+    if item.get('reg_he'): discs.append("Einzel")
     if item.get('reg_hd'):
         p = item.get('partner_hd', '').strip()
-        p_txt = f" mit <b>{html.escape(p)}</b>" if p else ""
-        d = f" · {html.escape(item.get('day_hd'))}" if item.get('day_hd') else ""
-        discs.append(f"👥 Doppel{p_txt}{d}")
+        discs.append(f"Doppel mit {html.escape(p)}" if p else "Doppel")
     if item.get('reg_mx'):
         p = item.get('partner_mx', '').strip()
-        p_txt = f" mit <b>{html.escape(p)}</b>" if p else ""
-        d = f" · {html.escape(item.get('day_mx'))}" if item.get('day_mx') else ""
-        discs.append(f"👥 Mixed{p_txt}{d}")
+        discs.append(f"Mixed mit {html.escape(p)}" if p else "Mixed")
 
-    discs_line = " &nbsp;|&nbsp; ".join(discs) if discs else "Gemeldet"
-    next_opp = item.get('next_opponent', '').strip()
-    opp_line = f"<div style='font-size:0.82rem; color:#86efac; margin-top:5px;'>⚔️ <b>Nächstes Spiel:</b> {html.escape(next_opp)}</div>" if next_opp else ""
-
+    sub_parts = [date_txt, city_esc] + ([" / ".join(discs)] if discs else [])
     spotlight_html = f"""
-    <div class="spotlight-card">
-        <div class="spotlight-top">
-            <span class="{pill_cls}">{pill_txt}</span>
-            <a href="{link_url}" target="_blank" class="t-link-subtle" style="margin-left:0;">turnier.de ↗</a>
-        </div>
-        <div style="font-size:1.06rem; font-weight:800; color:#f8fafc; line-height:1.25;">{title_esc}</div>
-        <div style="font-size:0.81rem; color:#cbd5e1; margin-top:4px;">📅 {date_txt} &nbsp;·&nbsp; 📍 {city_esc}{dist_txt}</div>
-        <div style="font-size:0.83rem; color:#e2e8f0; margin-top:6px;">{discs_line}</div>
-        {opp_line}
+    <div class="spotlight-minimal">
+        <div class="{lbl_cls}">{lbl_txt}</div>
+        <div style="font-size:0.98rem; font-weight:700; color:#f8fafc;">{title_esc}</div>
+        <div style="font-size:0.8rem; color:#94a3b8; margin-top:2px;">{" · ".join(sub_parts)}</div>
     </div>
     """
     st.markdown(clean_html(spotlight_html), unsafe_allow_html=True)
@@ -865,12 +737,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
     raw_city = str(item.get('city', 'Unbekannt'))
     city = html.escape(raw_city)
     dist = item.get('distance')
-    dist_str = f" ({dist} km)" if dist is not None else ""
-
-    org_str = str(item.get('organizer', 'Unbekannt'))
-    if org_str.startswith("NRW - "):
-        org_str = org_str[len("NRW - "):].strip()
-    org_str = html.escape(org_str)
+    dist_str = f" · {dist} km" if dist is not None else ""
 
     start_str = item.get('start_date')
     end_str = item.get('end_date')
@@ -896,27 +763,31 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         logo_to_show = DEFAULT_LOGO
 
     title_esc = html.escape(str(item.get('title', '')))
-    past_tag = " <span style='font-size:0.78rem; color:#64748b; font-weight:500;'>(Beendet)</span>" if is_past else ""
     link_url = html.escape(str(item.get('link', '#')))
+
+    start_date_obj = item['Start_Date_Obj']
+    end_date_obj = item['End_Date_Obj']
+    is_today = bool(not is_past and start_date_obj and end_date_obj and start_date_obj <= today <= end_date_obj)
+    is_tomorrow = bool(not is_past and start_date_obj and not is_today and (start_date_obj - today).days == 1)
+
+    status_tag = ""
+    if is_today:
+        status_tag = '<span class="t-badge-inline" style="background:#ef4444; color:#fff;">Heute</span>'
+    elif is_tomorrow:
+        status_tag = '<span class="t-badge-inline" style="background:#f59e0b; color:#fff;">Morgen</span>'
+
+    deadline_str = item.get('deadline', '').strip()
+    dl_suffix = f" · Meldeschluss {html.escape(deadline_str)}" if (deadline_str and not is_past) else ""
 
     header_html = f"""
     <div class="t-header">
         <img src="{html.escape(logo_to_show)}" class="t-logo" alt="Logo" />
         <div class="t-title-wrap">
-            <div class="t-title">{title_esc}{past_tag}</div>
-            <div class="t-meta-line">
-                <span>📅 {date_range_str}</span>
-                <span>📍 {city}{dist_str}</span>
-                <span>🛡️ {org_str}</span>
-            </div>
+            <div class="t-title">{title_esc}{status_tag}</div>
+            <div class="t-meta-clean">{date_range_str} · {city}{dist_str}{dl_suffix}</div>
         </div>
     </div>
     """
-
-    deadline_html = "" if is_past else format_deadline_badge(item.get('deadline', '').strip(), today)
-
-    start_date_obj = item['Start_Date_Obj']
-    end_date_obj = item['End_Date_Obj']
 
     def short_day(day_val):
         if not day_val or day_val in ["-- Tag wählen --", "TBA"]:
@@ -930,115 +801,91 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         return html.escape(str(day_val).split(",")[0].strip())
 
     disc_specs = [
-        ("he", "👤 Einzel", item.get('day_he', ''), bool(item.get('reg_he', False)), bool(item.get('full_he', False)), "", item.get('placement_he', '').strip(), item.get('field_he', '').strip()),
-        ("hd", "👥 Doppel", item.get('day_hd', ''), bool(item.get('reg_hd', False)), bool(item.get('full_hd', False)), item.get('partner_hd', '').strip(), item.get('placement_hd', '').strip(), item.get('field_hd', '').strip()),
-        ("mx", "👥 Mixed", item.get('day_mx', ''), bool(item.get('reg_mx', False)), bool(item.get('full_mx', False)), item.get('partner_mx', '').strip(), item.get('placement_mx', '').strip(), item.get('field_mx', '').strip()),
+        ("he", "Einzel", item.get('day_he', ''), bool(item.get('reg_he', False)), bool(item.get('full_he', False)), "", item.get('placement_he', '').strip(), item.get('field_he', '').strip()),
+        ("hd", "Doppel", item.get('day_hd', ''), bool(item.get('reg_hd', False)), bool(item.get('full_hd', False)), item.get('partner_hd', '').strip(), item.get('placement_hd', '').strip(), item.get('field_hd', '').strip()),
+        ("mx", "Mixed", item.get('day_mx', ''), bool(item.get('reg_mx', False)), bool(item.get('full_mx', False)), item.get('partner_mx', '').strip(), item.get('placement_mx', '').strip(), item.get('field_mx', '').strip()),
     ]
 
-    highlight_cards = []
-    open_chips = []
-
+    disc_boxes_html = []
     for d_key, d_label, d_day, is_reg, is_full, partner, placement, field in disc_specs:
         if d_day == "Disziplin findet nicht statt":
+            disc_boxes_html.append(f"""
+            <div class="disc-box is-muted">
+                <div class="disc-box-title">{d_label}</div>
+                <div class="disc-box-day is-tba">—</div>
+                <div class="disc-box-status">Entfällt</div>
+            </div>
+            """)
             continue
 
         day_txt = short_day(d_day)
+        day_cls = "disc-box-day is-tba" if day_txt == "TBA" else "disc-box-day"
+
         dt = get_date_for_weekday(d_day, start_date_obj, end_date_obj)
         is_vac = bool(dt and dt in vacation_dates)
         other_regs = [c for c in occupied_dates.get(dt, []) if c["title"] != item.get('title')] if dt else []
         has_placement = bool(placement and placement != "-- Keine Angabe --")
 
-        card_cls = ""
-        status_html = ""
-        is_highlight = is_reg or is_full or is_vac or bool(other_regs) or has_placement
+        box_cls = "disc-box"
+        status_txt = "Offen"
 
-        if is_highlight:
-            if is_reg:
-                card_cls = "is-reg"
-                if d_key == "he":
-                    status_html = "Gemeldet"
-                elif partner:
-                    p_dict = partners_hd if d_key == "hd" else partners_mx
-                    p_esc = html.escape(partner)
-                    if partner in p_dict and p_dict[partner]:
-                        status_html = f"Mit <a href='{p_dict[partner]}' target='_blank'>{p_esc}</a>"
-                    else:
-                        status_html = f"Mit {p_esc}"
+        if is_reg:
+            box_cls += " is-reg"
+            if d_key == "he":
+                status_txt = "Gemeldet"
+            elif partner:
+                p_dict = partners_hd if d_key == "hd" else partners_mx
+                p_esc = html.escape(partner)
+                if partner in p_dict and p_dict[partner]:
+                    status_txt = f"<a href='{p_dict[partner]}' target='_blank'>{p_esc}</a>"
                 else:
-                    status_html = "Gemeldet (ohne Partner)"
-
-                if is_full:
-                    status_html += " · Feld voll"
-
-                if other_regs:
-                    c = other_regs[0]
-                    p_suf = f" mit {html.escape(c['partner'])}" if c['partner'] else ""
-                    status_html = f"⚠️ Terminkonflikt: {html.escape(c['disc'])} in {html.escape(c['city'])}{p_suf}"
-                    card_cls = "is-double-booking"
-            elif is_vac:
-                vac_note = vacation_notes.get(dt, "")
-                status_html = f"🏖️ Urlaub: {html.escape(vac_note)}" if vac_note else "🏖️ Urlaub"
-                card_cls = "is-vacation"
-            elif is_full:
-                status_html = "🔒 Feld voll"
-                card_cls = "is-conflict"
-            elif other_regs:
-                c = other_regs[0]
-                p_suf = f" mit {html.escape(c['partner'])}" if c['partner'] else ""
-                status_html = f"Parallel: {html.escape(c['disc'])} in {html.escape(c['city'])}{p_suf}"
-                card_cls = "is-conflict"
+                    status_txt = p_esc
             else:
-                status_html = "Nicht gemeldet"
+                status_txt = "Gemeldet"
 
-            res_badge_html = ""
-            if has_placement:
-                p_low = placement.lower()
-                if "1." in placement or "gold" in p_low: card_cls += " is-gold"
-                elif "2." in placement or "silber" in p_low: card_cls += " is-silver"
-                elif "3." in placement or "bronze" in p_low: card_cls += " is-bronze"
-                f_str = f" ({html.escape(field)})" if field and field != "-- Feld wählen --" else ""
-                res_badge_html = f'<div class="disc-result-badge">🏆 {html.escape(placement)}{f_str}</div>'
+            if other_regs:
+                box_cls = "disc-box is-double"
+                status_txt = f"Konflikt ({html.escape(other_regs[0]['city'])})"
+        elif is_vac:
+            box_cls += " is-vac"
+            status_txt = "Urlaub"
+        elif is_full:
+            box_cls += " is-muted"
+            status_txt = "Voll"
+        elif other_regs:
+            box_cls += " is-muted"
+            status_txt = f"Belegt ({html.escape(other_regs[0]['city'])})"
 
-            day_chip = f'<span class="disc-day-chip">{day_txt}</span>' if day_txt else ""
-            highlight_cards.append(f"""
-            <div class="disc-card-dark {card_cls}">
-                <div class="disc-top-row">
-                    <span class="disc-name">{d_label}</span>
-                    {day_chip}
-                </div>
-                <div class="disc-status-txt">{status_html}</div>
-                {res_badge_html}
-            </div>
-            """)
-        else:
-            day_suffix = f" ({day_txt})" if day_txt and day_txt != "TBA" else ""
-            open_chips.append(f'<span class="disc-open-chip">{d_label}{day_suffix}</span>')
+        if has_placement:
+            p_low = placement.lower()
+            if "1." in placement or "gold" in p_low: box_cls += " is-gold"
+            elif "2." in placement or "silber" in p_low: box_cls += " is-silver"
+            elif "3." in placement or "bronze" in p_low: box_cls += " is-bronze"
+            f_str = f" ({html.escape(field)})" if field and field != "-- Feld wählen --" else ""
+            status_txt = f"{html.escape(placement)}{f_str}"
 
-    disciplines_html = f'<div class="disc-highlight-grid">{"".join(highlight_cards)}</div>' if highlight_cards else ""
+        disc_boxes_html.append(f"""
+        <div class="{box_cls}">
+            <div class="disc-box-title">{d_label}</div>
+            <div class="{day_cls}">{day_txt}</div>
+            <div class="disc-box-status">{status_txt}</div>
+        </div>
+        """)
+
+    trio_html = f'<div class="disc-trio">{"".join(disc_boxes_html)}</div>'
 
     notes_val = item.get('notes', '').strip()
-    notes_html = f"""
-    <div style="background: rgba(234, 179, 8, 0.1); border-left: 3px solid #eab308; padding: 6px 10px; border-radius: 6px; font-size: 0.8rem; color: #fde68a; margin-top: 8px;">
-        <strong>🚗 Notiz:</strong> {html.escape(notes_val)}
-    </div>
-    """ if notes_val else ""
+    notes_html = f"<div style='font-size:0.78rem; color:#fde68a; margin-top:8px;'>Notiz: {html.escape(notes_val)}</div>" if notes_val else ""
 
     next_opp = item.get('next_opponent', '').strip()
     last_res = item.get('last_match_result', '').strip()
     match_info_html = ""
     if next_opp:
-        match_info_html += f"""
-        <div style="background: rgba(34, 197, 94, 0.1); border-left: 3px solid #22c55e; padding: 6px 10px; border-radius: 6px; font-size: 0.82rem; color: #86efac; margin-top: 6px;">
-            <strong>⚔️ Nächstes Spiel:</strong> {html.escape(next_opp)}
-        </div>
-        """
+        match_info_html += f"<div style='font-size:0.79rem; color:#86efac; margin-top:6px;'>Nächstes Spiel: {html.escape(next_opp)}</div>"
     if last_res:
-        match_info_html += f"""
-        <div style="background: rgba(148, 163, 184, 0.08); border-left: 3px solid #64748b; padding: 6px 10px; border-radius: 6px; font-size: 0.82rem; color: #cbd5e1; margin-top: 6px;">
-            <strong>📊 Letztes Spiel:</strong> {html.escape(last_res)}
-        </div>
-        """
+        match_info_html += f"<div style='font-size:0.79rem; color:#cbd5e1; margin-top:4px;'>Letztes Spiel: {html.escape(last_res)}</div>"
 
+    # Gegnerscouting (kompakt & schlicht)
     analysis = item.get('field_analysis', {})
     scouting_html = ""
     if isinstance(analysis, dict) and analysis.get("event_name"):
@@ -1048,7 +895,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
 
         team_cards = []
         for team_idx, t in enumerate(teams):
-            d_badge = str(t.get('danger_badge') or "⚪ Unbekannt")
+            d_badge = str(t.get('danger_badge') or "Unbekannt")
             is_mine = bool(t.get('is_my_team', False))
 
             danger_color = "#94a3b8"
@@ -1059,15 +906,11 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             elif "🟡" in d_badge: danger_color = "#fde047"
 
             seed_val = str(t.get('seed', '')).strip()
-            seed_disp = f"Setzplatz [{html.escape(seed_val)}]" if seed_val else "Ungesetzt"
+            seed_disp = f"[{html.escape(seed_val)}]" if seed_val else "Ungesetzt"
             p_list = t.get("players_info", [])
 
-            if is_mine:
-                bg_color = "rgba(56, 189, 248, 0.09)"
-                border_accent = "border-left: 3px solid #38bdf8;"
-            else:
-                bg_color = "rgba(255, 255, 255, 0.025)" if team_idx % 2 == 0 else "rgba(255, 255, 255, 0.045)"
-                border_accent = ""
+            bg_color = "rgba(56, 189, 248, 0.08)" if is_mine else ("rgba(255, 255, 255, 0.02)" if team_idx % 2 == 0 else "rgba(255, 255, 255, 0.04)")
+            border_accent = "border-left: 3px solid #38bdf8;" if is_mine else ""
 
             player_rows_html = []
             for p in p_list:
@@ -1082,15 +925,15 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                 club_disp = f"<a href='{c_url}' target='_blank' style='color:#94a3b8; text-decoration:none;'>{club_txt}</a>" if c_url else f"{club_txt}"
 
                 rec_disp = html.escape(str(p.get("record", "0:0")))
-                rec_pill = f"<a href='{p_url}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='text-decoration:none;' title='Karriere-Bilanz öffnen'>{rec_disp}</a>" if p_url else f"<span class='scouting-stat-pill'>{rec_disp}</span>"
+                rec_pill = f"<a href='{p_url}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='text-decoration:none;'>{rec_disp}</a>" if p_url else f"<span class='scouting-stat-pill'>{rec_disp}</span>"
 
                 h2h_str = str(p.get("h2h_str", "-")).strip()
                 h2h_link = p.get("h2h_link", "")
                 if h2h_link:
                     if h2h_str != "-":
-                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;' title='Direkten Vergleich öffnen'>H2H {html.escape(h2h_str)} ↗</a>"
+                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;'>H2H {html.escape(h2h_str)} ↗</a>"
                     else:
-                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#94a3b8; text-decoration:none;' title='Direkten Vergleich prüfen'>H2H ↗</a>"
+                        h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#94a3b8; text-decoration:none;'>H2H ↗</a>"
                 else:
                     h2h_pill = f"<span class='scouting-stat-pill' style='color:#e2e8f0; font-weight:700;'>H2H {html.escape(h2h_str)}</span>" if h2h_str != "-" else "<span class='scouting-stat-pill' style='color:#64748b;'>H2H -</span>"
 
@@ -1120,30 +963,27 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         teams_content = "".join(team_cards) if team_cards else "<div style='padding:8px; color:#64748b; font-size:0.82rem;'>Keine Teams erfasst</div>"
 
         scouting_html = f"""
-        <details style="background: rgba(255,255,255,0.025); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; margin-top: 8px; padding: 7px 10px; cursor: pointer;">
-            <summary style="font-size: 0.83rem; font-weight: 700; color: #cbd5e1; outline: none; display: flex; justify-content: space-between; align-items: center; user-select: none;">
-                <span>⚔️ Gegner-Scouting: {ev_name} ({t_count} Teams)</span>
-                <span style="font-size: 0.83rem; color: #94a3b8; flex-shrink: 0; margin-left: 8px;">▾</span>
+        <details style="background: rgba(255,255,255,0.02); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 8px; margin-top: 10px; padding: 6px 10px; cursor: pointer;">
+            <summary style="font-size: 0.8rem; font-weight: 600; color: #cbd5e1; outline: none; display: flex; justify-content: space-between; align-items: center; user-select: none;">
+                <span>Gegner-Scouting: {ev_name} ({t_count} Teams)</span>
+                <span style="color: #94a3b8;">▾</span>
             </summary>
-            <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+            <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.07);">
                 {teams_content}
             </div>
         </details>
         """
 
-    open_html = f'<div class="disc-open-row"><span class="disc-open-label">Offen:</span>{"".join(open_chips)}</div>' if (open_chips and not is_past) else '<div></div>'
     footer_html = f"""
-    <div class="t-footer-row">
-        {open_html}
-        <a href="{link_url}" target="_blank" class="t-link-subtle">turnier.de ↗</a>
+    <div class="t-footer-clean">
+        <a href="{link_url}" target="_blank" class="t-link-plain">Turnierseite ↗</a>
     </div>
     """
 
     html_out = f"""
     <div class="card-inner-container">
         {header_html}
-        {deadline_html}
-        {disciplines_html}
+        {trio_html}
         {notes_html}
         {match_info_html}
         {scouting_html}
@@ -1220,22 +1060,22 @@ def render_analysis_kpis(df, today, opp_history):
     kpi_html = f"""
     <div class="kpi-grid">
         <div class="kpi-tile">
-            <div class="kpi-label">🏆 Medaillen</div>
+            <div class="kpi-label">Medaillen</div>
             <div class="kpi-value">{total_medals}</div>
             <div class="kpi-sub">🥇 {golds} &nbsp;🥈 {silvers} &nbsp;🥉 {bronzes}</div>
         </div>
         <div class="kpi-tile">
-            <div class="kpi-label">📈 Siegquote (H2H)</div>
+            <div class="kpi-label">Siegquote (H2H)</div>
             <div class="kpi-value">{win_pct}</div>
             <div class="kpi-sub">{total_w} Siege / {total_l} Niederlagen</div>
         </div>
         <div class="kpi-tile">
-            <div class="kpi-label">🚗 Saison-Strecke</div>
+            <div class="kpi-label">Saison-Strecke</div>
             <div class="kpi-value">{total_km:,} km</div>
             <div class="kpi-sub">Hin & Rück ({len(df_played)} Turniere)</div>
         </div>
         <div class="kpi-tile">
-            <div class="kpi-label">🎯 Top-Disziplin</div>
+            <div class="kpi-label">Top-Disziplin</div>
             <div class="kpi-value">{top_disc_val}</div>
             <div class="kpi-sub">{top_disc_sub}</div>
         </div>
@@ -1305,12 +1145,12 @@ def render_season_chart(df, today):
         hover_texts = []
         for _, r in disc_data.iterrows():
             field_str = f" • {r['field']}" if r['field'] else ""
-            partner_str = f"<br>👥 Partner: <b>{r['partner']}</b>" if r['partner'] else ""
+            partner_str = f"<br>Partner: <b>{r['partner']}</b>" if r['partner'] else ""
             hover_texts.append(
                 f"<span style='font-size:12px; font-weight:700; color:{colors[disc_name]};'>{disc_name} • {r['placement']}</span>"
                 f"<span style='color:#94a3b8;'>{field_str}</span><br>"
-                f"<span style='font-size:11px; color:#f8fafc;'>🏸 {r['title']} ({r['city']})</span><br>"
-                f"<span style='font-size:10px; color:#64748b;'>📅 {r['date'].strftime('%d.%m.%Y')}</span>{partner_str}"
+                f"<span style='font-size:11px; color:#f8fafc;'>{r['title']} ({r['city']})</span><br>"
+                f"<span style='font-size:10px; color:#64748b;'>{r['date'].strftime('%d.%m.%Y')}</span>{partner_str}"
             )
 
         fig.add_trace(go.Scatter(
@@ -1515,19 +1355,19 @@ def render_opponents_stats(opp_history, player_cfg, player_records):
     <div class="zeit-hero-sub">Klick auf den Namen öffnet das Profil, Klick auf die Bilanz den direkten Vergleich</div>
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 14px;">
         <div style="background: rgba(255,255,255,0.02); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(74, 222, 128, 0.2);">
-            <div style="font-size:0.76rem; font-weight:700; color:#4ade80; text-transform:uppercase; margin-bottom:6px;">🟢 Lieblingsgegner (Top 5)</div>
+            <div style="font-size:0.76rem; font-weight:700; color:#4ade80; text-transform:uppercase; margin-bottom:6px;">Lieblingsgegner (Top 5)</div>
             {favs_html}
         </div>
         <div style="background: rgba(255,255,255,0.02); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(248, 113, 113, 0.2);">
-            <div style="font-size:0.76rem; font-weight:700; color:#f87171; text-transform:uppercase; margin-bottom:6px;">🔴 Angstgegner (Flop 5)</div>
+            <div style="font-size:0.76rem; font-weight:700; color:#f87171; text-transform:uppercase; margin-bottom:6px;">Angstgegner (Flop 5)</div>
             {nemeses_html}
         </div>
     </div>
     """
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
-    with st.expander(f"🔍 Alle {total_opps} Konkurrenten durchsuchen", expanded=False):
-        opp_q = st.text_input("Gegnername suchen", placeholder="z. B. Hansen, Müller...", key=f"opp_search_{player_cfg['key']}", label_visibility="collapsed").strip().lower()
+    with st.expander(f"Alle {total_opps} Konkurrenten durchsuchen", expanded=False):
+        opp_q = st.text_input("Gegnername suchen", placeholder="Name eingeben...", key=f"opp_search_{player_cfg['key']}", label_visibility="collapsed").strip().lower()
         filtered_opps = sorted(
             [o for o in opp_stats if not opp_q or opp_q in o["name"].lower()],
             key=lambda x: (x["total"], x["wins"]),
@@ -1544,13 +1384,13 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
     t_id = item['id']
     prefix = f"{profile_key}_past_" if is_past else f"{profile_key}_"
 
-    with st.popover("✏️ Bearbeiten"):
-        tab_note, tab_override, tab_info = st.tabs(["📝 Notiz", "🛠️ Korrektur", "📄 Info"])
+    with st.popover("Bearbeiten"):
+        tab_note, tab_override, tab_info = st.tabs(["Notiz", "Korrektur", "Info"])
 
         with tab_note:
             with st.form(key=f"note_form_{prefix}{t_id}"):
                 val_notes = st.text_input("Notiz / Fahrgemeinschaft", value=item.get('notes', ''), placeholder="z. B. 09:00 Treffen / Meldeschluss", key=f"note_{prefix}{t_id}").strip()
-                if st.form_submit_button("💾 Notiz speichern", use_container_width=True):
+                if st.form_submit_button("Speichern", use_container_width=True):
                     if val_notes != item.get('notes', ''):
                         if overlay_file:
                             p_entry = dict(overlay_data.get(t_id, {}))
@@ -1562,7 +1402,7 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
                             if enable_gcal and sync_single_tournament_to_gcal:
                                 sync_single_tournament_to_gcal(base_data[t_id])
                             save_tournaments_data(BASE_DB_FILE, base_data)
-                        st.toast("Notiz gespeichert!", icon="💾")
+                        st.toast("Notiz gespeichert!")
                         st.rerun()
 
         with tab_override:
@@ -1608,7 +1448,7 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
                     val_p_mx_res = st.selectbox("Platz MX", PLACEMENT_OPTIONS, index=p_mx_idx, key=f"override_place_mx_{prefix}{t_id}")
                     val_f_mx = st.selectbox("Feld MX", FIELD_OPTIONS, index=FIELD_OPTIONS.index(item['field_mx']) if item.get('field_mx') in FIELD_OPTIONS else 0, key=f"override_f_mx_{prefix}{t_id}")
 
-                if st.form_submit_button("💾 Korrekturen speichern", use_container_width=True):
+                if st.form_submit_button("Korrekturen speichern", use_container_width=True):
                     updates_dict = {
                         'registered': (val_he or val_hd or val_mx),
                         'reg_he': val_he, 'reg_hd': val_hd, 'reg_mx': val_mx,
@@ -1634,7 +1474,7 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
                         if enable_gcal and sync_single_tournament_to_gcal:
                             sync_single_tournament_to_gcal(base_data[t_id])
                         save_tournaments_data(BASE_DB_FILE, base_data)
-                    st.toast("Gespeichert!", icon="✅")
+                    st.toast("Gespeichert!")
                     st.rerun()
 
         with tab_info:
@@ -1658,11 +1498,7 @@ with st.spinner("Lade Turnierdaten..."):
         db_error_msg = f"Unerwarteter Fehler: {e}"
 
 if db_error_msg:
-    st.error(
-        f"🚨 **Keine Verbindung zur Cloud-Datenbank möglich!**\n\n"
-        f"Grund: `{db_error_msg}`\n\n"
-        "👉 Prüfe `github_token` und `gist_id` in deinen Streamlit Secrets."
-    )
+    st.error(f"Keine Verbindung zur Cloud-Datenbank möglich: `{db_error_msg}`")
 elif base_data is not None:
     if base_data:
         def is_youth_item(item):
@@ -1773,24 +1609,10 @@ elif base_data is not None:
         df_upcoming = df[df['End_Date_Obj'] >= today].sort_values(by='Start_Date_Obj', ascending=True).copy()
         df_past = df[df['End_Date_Obj'] < today].sort_values(by='Start_Date_Obj', ascending=False).copy()
 
-        reg_upcoming_cnt = int(df_upcoming['registered'].sum()) if not df_upcoming.empty else 0
-
-        # Kompakte 1-Zeilen-Statusleiste
-        st.markdown(
-            clean_html(f"""
-            <div class="hero-status-bar">
-                <span class="hero-chip">📅 {len(df_upcoming)} Anstehend</span>
-                <span class="hero-chip hero-chip-green">✅ {reg_upcoming_cnt} Gemeldet</span>
-                <span class="hero-chip">🕒 {html.escape(short_update_str)}</span>
-            </div>
-            """),
-            unsafe_allow_html=True
-        )
-
         if IS_ADMIN:
             col_act_upd, col_act_vac, col_act_bck = st.columns([1.4, 1.1, 1.1])
             with col_act_upd:
-                btn_label = "🔄 Datenbank aktualisieren" if active_profile == "marco" else "🔄 Meine Daten aktualisieren"
+                btn_label = "Datenbank aktualisieren" if active_profile == "marco" else "Meine Daten aktualisieren"
                 if st.button(btn_label, use_container_width=True):
                     log_container = st.empty()
                     logs = []
@@ -1816,11 +1638,11 @@ elif base_data is not None:
                     except Exception:
                         pass
                     st.cache_data.clear()
-                    st.toast(last_msg, icon="ℹ️")
+                    st.toast(last_msg)
                     st.rerun()
 
             with col_act_vac:
-                with st.popover("🌴 Urlaubsplaner", use_container_width=True):
+                with st.popover("Urlaubsplaner", use_container_width=True):
                     with st.form(f"add_vacation_form_{active_profile}", clear_on_submit=True):
                         new_start = st.date_input("Start", value=datetime.date.today(), format="DD.MM.YYYY")
                         new_end = st.date_input("Ende", value=datetime.date.today(), format="DD.MM.YYYY")
@@ -1839,7 +1661,7 @@ elif base_data is not None:
                             vc1, vc2 = st.columns([4, 1])
                             with vc1:
                                 n_suf = f" ({html.escape(v['note'])})" if v.get('note') else ""
-                                st.markdown(f"🌴 **{v['start_date']}**–**{v['end_date']}**{n_suf}")
+                                st.markdown(f"**{v['start_date']}**–**{v['end_date']}**{n_suf}")
                             with vc2:
                                 if st.button("🗑️", key=f"del_v_{active_profile}_{v_id}", use_container_width=True):
                                     delete_vacation(ACTIVE_VACATIONS_FILE, v_id)
@@ -1847,7 +1669,7 @@ elif base_data is not None:
 
             with col_act_bck:
                 st.download_button(
-                    label="💾 Backup (JSON)",
+                    label="Backup (JSON)",
                     data=json.dumps(data_filtered, indent=2, ensure_ascii=False),
                     file_name=f"badminton_backup_{active_profile}_{datetime.date.today().strftime('%Y-%m-%d')}.json",
                     mime="application/json",
@@ -1856,42 +1678,32 @@ elif base_data is not None:
 
             fb_key = f"last_scrape_feedback_{active_profile}"
             if fb_key in st.session_state:
-                fb = st.session_state[fb_key]
-                st.toast(fb, icon="🎉" if "neue(s) Turnier" in fb else "ℹ️")
+                st.toast(st.session_state[fb_key])
                 del st.session_state[fb_key]
 
-        tab_turniere, tab_analyse = st.tabs(["🏸 Turniere", "📊 Analyse"])
+        tab_turniere, tab_analyse = st.tabs(["Turniere", "Analyse"])
 
         with tab_turniere:
-            render_next_tournament_spotlight(df_upcoming, today, ACTIVE_PARTNERS_HD, ACTIVE_PARTNERS_MX)
+            render_next_tournament_spotlight(df_upcoming, today)
 
-            col_pills, col_search = st.columns([1.4, 1.2], vertical_alignment="center")
-            with col_pills:
-                filter_options = ["Alle", "✅ Gemeldet", "🟢 Noch frei"]
-                if hasattr(st, "pills"):
-                    status_filter = st.pills(
-                        "Filter", filter_options, default="Alle",
-                        label_visibility="collapsed", key=f"status_pills_{active_profile}"
-                    )
-                    if not status_filter:
-                        status_filter = "Alle"
-                else:
-                    status_filter = st.radio(
-                        "Filter", filter_options, horizontal=True,
-                        label_visibility="collapsed", key=f"status_radio_{active_profile}"
-                    )
-            with col_search:
+            with st.expander("Filter & Suche", expanded=False):
                 search_query = st.text_input(
-                    "Suche", placeholder="🔍 Turnier, Ort oder Partner...",
+                    "Suche", placeholder="Turnier, Ort oder Partner...",
                     label_visibility="collapsed", key=f"search_filter_{active_profile}"
                 ).strip()
+                only_registered = st.checkbox("Nur meine Meldungen", value=False, key=f"only_reg_{active_profile}")
+                only_available = st.checkbox("Nur noch anmeldbare Turniere", value=False, key=f"only_avail_{active_profile}")
 
-            if status_filter == "✅ Gemeldet":
-                df_upcoming = df_upcoming[df_upcoming['registered'] == True]
-                df_past = df_past[df_past['registered'] == True]
-            elif status_filter == "🟢 Noch frei":
-                df_upcoming = df_upcoming[df_upcoming.apply(lambda r: can_still_register(r, vacation_dates, occupied_dates), axis=1)]
-                df_past = df_past[df_past.apply(lambda r: can_still_register(r, vacation_dates, occupied_dates), axis=1)]
+            if only_registered or only_available:
+                def row_passes_filter(row):
+                    is_reg = bool(row.get('registered', False))
+                    is_avail = can_still_register(row, vacation_dates, occupied_dates)
+                    if only_registered and only_available: return is_reg or is_avail
+                    if only_registered: return is_reg
+                    return is_avail
+
+                df_upcoming = df_upcoming[df_upcoming.apply(row_passes_filter, axis=1)]
+                df_past = df_past[df_past.apply(row_passes_filter, axis=1)]
 
             if search_query:
                 q_low = search_query.lower()
@@ -1918,7 +1730,6 @@ elif base_data is not None:
 
             month_names = {1: "Januar", 2: "Februar", 3: "März", 4: "April", 5: "Mai", 6: "Juni", 7: "Juli", 8: "August", 9: "September", 10: "Oktober", 11: "November", 12: "Dezember"}
 
-            st.subheader(f"📅 Anstehende Turniere ({len(df_upcoming)})")
             if not df_upcoming.empty:
                 current_month_str = ""
                 for _, item in df_upcoming.iterrows():
@@ -1928,16 +1739,16 @@ elif base_data is not None:
 
                     if item_month_str != current_month_str:
                         current_month_str = item_month_str
-                        st.markdown(f"#### 📆 {current_month_str}")
+                        st.markdown(f'<div class="month-heading">{current_month_str}</div>', unsafe_allow_html=True)
 
                     is_today = bool(start_date and end_date and start_date <= today <= end_date)
                     is_tomorrow = bool(start_date and not is_today and (start_date - today).days == 1)
 
                     with st.container(border=True):
                         if is_today:
-                            st.markdown('<div class="today-card-marker today-glow-badge-container"><span class="today-glow-badge">Heute Spieltag</span></div>', unsafe_allow_html=True)
+                            st.markdown('<div class="today-card-marker"></div>', unsafe_allow_html=True)
                         elif is_tomorrow:
-                            st.markdown('<div class="tomorrow-card-marker tomorrow-glow-badge-container"><span class="tomorrow-glow-badge">Morgen Spieltag</span></div>', unsafe_allow_html=True)
+                            st.markdown('<div class="tomorrow-card-marker"></div>', unsafe_allow_html=True)
 
                         render_styled_tournament_card(
                             item, occupied_dates, vacation_dates, vacation_notes, today,
@@ -1952,9 +1763,7 @@ elif base_data is not None:
                 st.info("Keine passenden anstehenden Turniere gefunden.")
 
             st.write("")
-
-            st.subheader(f"🕰️ Vergangene Turniere ({len(df_past)})")
-            show_past = st.toggle("Vergangene Turniere anzeigen", value=bool(search_query), key=f"show_past_toggle_{active_profile}")
+            show_past = st.toggle(f"Vergangene Turniere anzeigen ({len(df_past)})", value=bool(search_query), key=f"show_past_toggle_{active_profile}")
             if show_past:
                 if not df_past.empty:
                     current_month_str = ""
@@ -1963,7 +1772,7 @@ elif base_data is not None:
                         item_month_str = "Datum unbekannt" if pd.isnull(start_date) else f"{month_names[start_date.month]} {start_date.year}"
                         if item_month_str != current_month_str:
                             current_month_str = item_month_str
-                            st.markdown(f"#### 🕰️ {current_month_str}")
+                            st.markdown(f'<div class="month-heading">{current_month_str}</div>', unsafe_allow_html=True)
 
                         with st.container(border=True):
                             render_styled_tournament_card(
