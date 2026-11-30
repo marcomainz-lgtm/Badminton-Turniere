@@ -14,12 +14,36 @@ def clean_html(html_str: str) -> str:
     return re.sub(r'\s+', ' ', html_str).strip()
 
 
-# --- PROFIL-KONFIGURATION FÜR MULTI-USER ---
+# --- PROFIL-KONFIGURATION FÜR MULTI-USER (GEMEINSAME TURNIERDATENBANK) ---
+BASE_DB_FILE = "known_tournaments.json"
+
+PERSONAL_DEFAULTS = {
+    "registered": False,
+    "reg_he": False,
+    "reg_hd": False,
+    "reg_mx": False,
+    "full_he": False,
+    "full_hd": False,
+    "full_mx": False,
+    "partner_hd": "",
+    "partner_mx": "",
+    "notes": "",
+    "placement_he": "",
+    "field_he": "",
+    "placement_hd": "",
+    "field_hd": "",
+    "placement_mx": "",
+    "field_mx": "",
+    "next_opponent": "",
+    "last_match_result": "",
+    "field_analysis": {},
+}
+
 PROFILES = {
     "marco": {
         "key": "marco",
         "display_name": "Marco Mainz",
-        "db_file": "known_tournaments.json",
+        "overlay_file": None,
         "opponents_file": "opponent_history.json",
         "vacations_file": "vacations.json",
         "last_update_file": "last_update.json",
@@ -40,7 +64,7 @@ PROFILES = {
     "pascal": {
         "key": "pascal",
         "display_name": "Pascal Ziehe",
-        "db_file": "known_tournaments_pascal.json",
+        "overlay_file": "player_data_pascal.json",
         "opponents_file": "opponent_history_pascal.json",
         "vacations_file": "vacations_pascal.json",
         "last_update_file": "last_update_pascal.json",
@@ -92,10 +116,20 @@ def delete_vacation(vac_file, v_id):
         save_vacations(vac_file, vacations)
 
 
-# --- TURNIER-DATEN LADEN MIT CACHING ---
+# --- TURNIER-DATEN & SPIELER-OVERLAY LADEN MIT CACHING ---
 @st.cache_data(ttl=60)
 def load_tournaments_data(db_file):
     return load_gist_file(db_file)
+
+@st.cache_data(ttl=60)
+def load_player_overlay(overlay_file):
+    if not overlay_file:
+        return {}
+    try:
+        res = load_gist_file(overlay_file)
+        return res if isinstance(res, dict) else {}
+    except Exception:
+        return {}
 
 def save_tournaments_data(db_file, data):
     save_gist_file(db_file, data)
@@ -139,7 +173,7 @@ except ImportError:
         try:
             from tracker import DB_FILE
         except ImportError:
-            DB_FILE = "known_tournaments.json"
+            DB_FILE = BASE_DB_FILE
 
         def check_for_updates_generator(player_key="marco"):
             yield "⚠️ Hinweis: tracker.py ist auf dem Server noch nicht synchronisiert."
@@ -656,7 +690,7 @@ with col_login:
 
 active_profile = st.session_state['active_profile']
 active_cfg = PROFILES[active_profile]
-ACTIVE_DB_FILE = active_cfg["db_file"]
+ACTIVE_OVERLAY_FILE = active_cfg["overlay_file"]
 ACTIVE_OPPONENTS_FILE = active_cfg["opponents_file"]
 ACTIVE_VACATIONS_FILE = active_cfg["vacations_file"]
 ACTIVE_LAST_UPDATE_FILE = active_cfg["last_update_file"]
@@ -681,6 +715,10 @@ def get_last_update_str(last_update_file, db_file, profile_key):
     cached_ts = load_last_update_cached(last_update_file)
     if cached_ts:
         return cached_ts
+    # Fallback auf das Haupt-Update-Datum (da Turnierdatenbank geteilt wird)
+    shared_ts = load_last_update_cached("last_update.json")
+    if shared_ts:
+        return shared_ts
     if os.path.exists(db_file):
         try:
             last_modified = os.path.getmtime(db_file)
@@ -688,9 +726,9 @@ def get_last_update_str(last_update_file, db_file, profile_key):
             return last_retrieved_dt.strftime("%d.%m.%Y um %H:%M Uhr")
         except Exception:
             pass
-    return "Noch nicht synchronisiert"
+    return "Unbekannt"
 
-last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, ACTIVE_DB_FILE, active_profile)
+last_retrieved_str = get_last_update_str(ACTIVE_LAST_UPDATE_FILE, BASE_DB_FILE, active_profile)
 st.caption(f"🕒 Letztes Update ({active_cfg['display_name']}): {last_retrieved_str}")
 
 # Urlaubsplaner (Admin des jeweiligen Profils)
@@ -1139,7 +1177,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
         </div>
         """
 
-    # --- GEGNER-SCOUTING: RESPONSIVE TEAM-KARTEN ---
+    # --- GEGNER-SCOUTING ---
     analysis = item.get('field_analysis', {})
     scouting_html = ""
     
@@ -1647,8 +1685,8 @@ def render_opponents_stats(opponents_file):
     st.markdown(clean_html(card_html), unsafe_allow_html=True)
 
 
-# --- ADMIN-EDITOR ---
-def render_admin_editor(item, full_data, db_file, profile_key, enable_gcal=False, is_past=False):
+# --- ADMIN-EDITOR (Speichert für Marco in base_data, für Pascal nur ins Overlay) ---
+def render_admin_editor(item, base_data, overlay_data, overlay_file, profile_key, enable_gcal=False, is_past=False):
     st.write("---")
     t_id = item['id']
     prefix = f"{profile_key}_past_" if is_past else f"{profile_key}_"
@@ -1672,10 +1710,16 @@ def render_admin_editor(item, full_data, db_file, profile_key, enable_gcal=False
             
         if save_note:
             if val_notes != item.get('notes', ''):
-                full_data[t_id]['notes'] = val_notes
-                if enable_gcal and sync_single_tournament_to_gcal:
-                    sync_single_tournament_to_gcal(full_data[t_id])
-                save_tournaments_data(db_file, full_data)
+                if overlay_file:
+                    p_entry = dict(overlay_data.get(t_id, {}))
+                    p_entry['notes'] = val_notes
+                    overlay_data[t_id] = p_entry
+                    save_tournaments_data(overlay_file, overlay_data)
+                else:
+                    base_data[t_id]['notes'] = val_notes
+                    if enable_gcal and sync_single_tournament_to_gcal:
+                        sync_single_tournament_to_gcal(base_data[t_id])
+                    save_tournaments_data(BASE_DB_FILE, base_data)
                 st.toast("Notiz gespeichert!", icon="💾")
                 st.rerun()
 
@@ -1732,55 +1776,56 @@ def render_admin_editor(item, full_data, db_file, profile_key, enable_gcal=False
 
             save_override = st.form_submit_button("💾 Manuelle Korrekturen speichern", use_container_width=True)
             if save_override:
-                full_data[t_id]['registered'] = (val_he or val_hd or val_mx)
-                full_data[t_id]['reg_he'] = val_he
-                full_data[t_id]['reg_hd'] = val_hd
-                full_data[t_id]['reg_mx'] = val_mx
-                full_data[t_id]['full_he'] = val_full_he
-                full_data[t_id]['full_hd'] = val_full_hd
-                full_data[t_id]['full_mx'] = val_full_mx
-                full_data[t_id]['partner_hd'] = val_partner_hd
-                full_data[t_id]['partner_mx'] = val_partner_mx
-                full_data[t_id]['day_he'] = val_day_he if val_day_he != "-- Tag wählen --" else ""
-                full_data[t_id]['day_hd'] = val_day_hd if val_day_hd != "-- Tag wählen --" else ""
-                full_data[t_id]['day_mx'] = val_day_mx if val_day_mx != "-- Tag wählen --" else ""
-                full_data[t_id]['placement_he'] = val_p_he if val_p_he != "-- Keine Angabe --" else ""
-                full_data[t_id]['field_he'] = val_f_he if val_f_he != "-- Feld wählen --" else ""
-                full_data[t_id]['placement_hd'] = val_p_hd_res if val_p_hd_res != "-- Keine Angabe --" else ""
-                full_data[t_id]['field_hd'] = val_f_hd if val_f_hd != "-- Feld wählen --" else ""
-                full_data[t_id]['placement_mx'] = val_p_mx_res if val_p_mx_res != "-- Keine Angabe --" else ""
-                full_data[t_id]['field_mx'] = val_f_mx if val_f_mx != "-- Feld wählen --" else ""
+                updates_dict = {
+                    'registered': (val_he or val_hd or val_mx),
+                    'reg_he': val_he,
+                    'reg_hd': val_hd,
+                    'reg_mx': val_mx,
+                    'full_he': val_full_he,
+                    'full_hd': val_full_hd,
+                    'full_mx': val_full_mx,
+                    'partner_hd': val_partner_hd,
+                    'partner_mx': val_partner_mx,
+                    'day_he': val_day_he if val_day_he != "-- Tag wählen --" else "",
+                    'day_hd': val_day_hd if val_day_hd != "-- Tag wählen --" else "",
+                    'day_mx': val_day_mx if val_day_mx != "-- Tag wählen --" else "",
+                    'placement_he': val_p_he if val_p_he != "-- Keine Angabe --" else "",
+                    'field_he': val_f_he if val_f_he != "-- Feld wählen --" else "",
+                    'placement_hd': val_p_hd_res if val_p_hd_res != "-- Keine Angabe --" else "",
+                    'field_hd': val_f_hd if val_f_hd != "-- Feld wählen --" else "",
+                    'placement_mx': val_p_mx_res if val_p_mx_res != "-- Keine Angabe --" else "",
+                    'field_mx': val_f_mx if val_f_mx != "-- Feld wählen --" else "",
+                }
 
-                if enable_gcal and sync_single_tournament_to_gcal:
-                    sync_single_tournament_to_gcal(full_data[t_id])
+                if overlay_file:
+                    p_entry = dict(overlay_data.get(t_id, {}))
+                    p_entry.update(updates_dict)
+                    overlay_data[t_id] = p_entry
+                    save_tournaments_data(overlay_file, overlay_data)
+                else:
+                    base_data[t_id].update(updates_dict)
+                    if enable_gcal and sync_single_tournament_to_gcal:
+                        sync_single_tournament_to_gcal(base_data[t_id])
+                    save_tournaments_data(BASE_DB_FILE, base_data)
 
-                save_tournaments_data(db_file, full_data)
                 st.success("Korrekturen erfolgreich gespeichert!")
                 st.rerun()
 
 
-# --- DATEN AUS DEM GIST LADEN ---
-data = None
+# --- GEMEINSAME TURNIERDATENBANK + OPTIONALES SPIELER-OVERLAY LADEN ---
+base_data = None
+overlay_data = {}
 db_error_msg = None
 
-with st.spinner(f"Lade Turnierdaten für {active_cfg['display_name']}..."):
+with st.spinner("Lade Turnierdaten..."):
     try:
-        data = load_tournaments_data(ACTIVE_DB_FILE)
+        base_data = load_tournaments_data(BASE_DB_FILE)
+        if ACTIVE_OVERLAY_FILE:
+            overlay_data = load_player_overlay(ACTIVE_OVERLAY_FILE)
     except DatabaseConnectionError as e:
-        if active_profile != "marco":
-            # Prüfen, ob Gist grundsätzlich erreichbar ist -> neues Profil einfach leer starten
-            try:
-                _ = load_tournaments_data(PROFILES["marco"]["db_file"])
-                data = {}
-            except Exception:
-                db_error_msg = str(e)
-        else:
-            db_error_msg = str(e)
+        db_error_msg = str(e)
     except Exception as e:
-        if active_profile != "marco":
-            data = {}
-        else:
-            db_error_msg = f"Unerwarteter Fehler: {e}"
+        db_error_msg = f"Unerwarteter Fehler: {e}"
 
 if db_error_msg:
     st.error(
@@ -1790,55 +1835,8 @@ if db_error_msg:
         "1. Stelle sicher, dass in `.streamlit/secrets.toml` sowohl `github_token` als auch `gist_id` vorhanden sind.\n"
         "2. Prüfe, ob dein GitHub-Token noch gültig ist und das Recht `gist` besitzt."
     )
-else:
-    if IS_ADMIN:
-        col_act_upd, col_act_bck = st.columns([1, 1])
-        with col_act_upd:
-            if st.button(f"🔄 Datenbank aktualisieren ({active_cfg['display_name']})", use_container_width=True):
-                log_container = st.empty()
-                logs = []
-                last_msg = ""
-                with st.status(f"Synchronisiere Daten für {active_cfg['display_name']}...", expanded=True) as status:
-                    for log_line in check_for_updates_generator(player_key=active_profile):
-                        logs.append(log_line)
-                        last_msg = log_line
-                        log_container.code("\n".join(logs))
-                        if "VORGANG ABGEBROCHEN" in log_line or "KRITISCHER" in log_line:
-                            status.update(label="Aktualisierung abgebrochen!", state="error", expanded=True)
-                            break
-                    else:
-                        status.update(label="Datenbank erfolgreich aktualisiert!", state="complete", expanded=False)
-                
-                st.session_state[f"last_scrape_feedback_{active_profile}"] = last_msg
-                now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
-                st.session_state[f"last_update_override_{active_profile}"] = now_str
-                try:
-                    save_gist_file(ACTIVE_LAST_UPDATE_FILE, {"timestamp": now_str})
-                except Exception:
-                    pass
-
-                st.cache_data.clear()
-                st.toast(last_msg, icon="ℹ️")
-                st.rerun()
-
-        with col_act_bck:
-            st.download_button(
-                label="💾 Datenbank-Backup herunterladen (JSON)",
-                data=json.dumps(data or {}, indent=2, ensure_ascii=False),
-                file_name=f"badminton_backup_{active_profile}_{datetime.date.today().strftime('%Y-%m-%d')}.json",
-                mime="application/json",
-                use_container_width=True
-            )
-
-        fb_key = f"last_scrape_feedback_{active_profile}"
-        if fb_key in st.session_state:
-            fb = st.session_state[fb_key]
-            if "neue(s) Turnier" in fb:
-                st.success(f"🎉 {fb}")
-            else:
-                st.info(f"ℹ️ {fb}")
-
-    if data:
+elif base_data is not None:
+    if base_data:
         def is_youth_item(item):
             t_title = str(item.get('title', '')).lower()
             t_tags = str(item.get('tags', '')).lower()
@@ -1852,13 +1850,78 @@ else:
             y_kws = ['junior', 'kids', 'küken', 'schüler', 'jugend', 'nachwuchs', 'mini-cup', 'newcomer']
             return any(kw in t_title for kw in y_kws)
 
-        if IS_ADMIN:
-            clean_db = {k: v for k, v in data.items() if not is_youth_item(v)}
-            if len(clean_db) < len(data):
-                save_tournaments_data(ACTIVE_DB_FILE, clean_db)
-                data = clean_db
+        if IS_ADMIN and not ACTIVE_OVERLAY_FILE:
+            clean_db = {k: v for k, v in base_data.items() if not is_youth_item(v)}
+            if len(clean_db) < len(base_data):
+                save_tournaments_data(BASE_DB_FILE, clean_db)
+                base_data = clean_db
 
-        data_filtered = {k: v for k, v in data.items() if not is_youth_item(v)}
+        # Daten für das aktive Profil zusammenführen
+        if ACTIVE_OVERLAY_FILE:
+            merged_data = {}
+            for t_id, base_t in base_data.items():
+                if is_youth_item(base_t):
+                    continue
+                item_copy = dict(base_t)
+                for p_k, p_def in PERSONAL_DEFAULTS.items():
+                    item_copy[p_k] = p_def if not isinstance(p_def, dict) else {}
+                if t_id in overlay_data and isinstance(overlay_data[t_id], dict):
+                    item_copy.update(overlay_data[t_id])
+                merged_data[t_id] = item_copy
+            data_filtered = merged_data
+        else:
+            data_filtered = {k: v for k, v in base_data.items() if not is_youth_item(v)}
+
+        if IS_ADMIN:
+            col_act_upd, col_act_bck = st.columns([1, 1])
+            with col_act_upd:
+                btn_label = "🔄 Datenbank aktualisieren (Scraper)" if active_profile == "marco" else "🔄 Meine Meldungen & Statistiken aktualisieren"
+                if st.button(btn_label, use_container_width=True):
+                    log_container = st.empty()
+                    logs = []
+                    last_msg = ""
+                    with st.status(f"Aktualisiere Daten für {active_cfg['display_name']}...", expanded=True) as status:
+                        for log_line in check_for_updates_generator(player_key=active_profile):
+                            logs.append(log_line)
+                            last_msg = log_line
+                            log_container.code("\n".join(logs))
+                            if "VORGANG ABGEBROCHEN" in log_line or "KRITISCHER" in log_line:
+                                status.update(label="Aktualisierung abgebrochen!", state="error", expanded=True)
+                                break
+                        else:
+                            status.update(label="Erfolgreich aktualisiert!", state="complete", expanded=False)
+                    
+                    st.session_state[f"last_scrape_feedback_{active_profile}"] = last_msg
+                    now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
+                    st.session_state[f"last_update_override_{active_profile}"] = now_str
+                    if active_profile == "marco":
+                        st.session_state["last_update_override_pascal"] = now_str
+                    try:
+                        save_gist_file(ACTIVE_LAST_UPDATE_FILE, {"timestamp": now_str})
+                    except Exception:
+                        pass
+
+                    st.cache_data.clear()
+                    st.toast(last_msg, icon="ℹ️")
+                    st.rerun()
+
+            with col_act_bck:
+                st.download_button(
+                    label="💾 Datenbank-Backup herunterladen (JSON)",
+                    data=json.dumps(data_filtered, indent=2, ensure_ascii=False),
+                    file_name=f"badminton_backup_{active_profile}_{datetime.date.today().strftime('%Y-%m-%d')}.json",
+                    mime="application/json",
+                    use_container_width=True
+                )
+
+            fb_key = f"last_scrape_feedback_{active_profile}"
+            if fb_key in st.session_state:
+                fb = st.session_state[fb_key]
+                if "neue(s) Turnier" in fb:
+                    st.success(f"🎉 {fb}")
+                else:
+                    st.info(f"ℹ️ {fb}")
+
         df = pd.DataFrame(data_filtered.values())
         
         fallback_cols = {
@@ -2091,7 +2154,10 @@ else:
                                 )
                                 
                                 if IS_ADMIN:
-                                    render_admin_editor(item, data, ACTIVE_DB_FILE, active_profile, ACTIVE_ENABLE_GCAL, is_past=False)
+                                    render_admin_editor(
+                                        item, base_data, overlay_data, ACTIVE_OVERLAY_FILE,
+                                        active_profile, ACTIVE_ENABLE_GCAL, is_past=False
+                                    )
                             
                             with col_link:
                                 st.write("")
@@ -2135,7 +2201,10 @@ else:
                                 )
                                 
                                 if IS_ADMIN:
-                                    render_admin_editor(item, data, ACTIVE_DB_FILE, active_profile, ACTIVE_ENABLE_GCAL, is_past=True)
+                                    render_admin_editor(
+                                        item, base_data, overlay_data, ACTIVE_OVERLAY_FILE,
+                                        active_profile, ACTIVE_ENABLE_GCAL, is_past=True
+                                    )
                             
                             with col_link:
                                 st.write("")
@@ -2161,8 +2230,4 @@ else:
                 render_opponents_stats(ACTIVE_OPPONENTS_FILE)
 
     else:
-        st.info(
-            f"ℹ️ Für **{active_cfg['display_name']}** liegen noch keine eigenen Turnierdaten vor.\n\n"
-            f"Bitte als **{active_cfg['display_name']}** einloggen und oben auf **„🔄 Datenbank aktualisieren“** klicken, "
-            f"um seine Turniere, Statistiken und Gegner-Historie einmalig zu erfassen."
-        )
+        st.info("Die Datenbank ist erreichbar, enthält aber aktuell noch keine Turniere.")
