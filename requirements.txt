@@ -1,7 +1,8 @@
-streamlit
-beautifulsoup4
-requests
-pandas
-google-api-python-client
-google-auth
-plotly
+# Mit diesen Versionen getestet (Python 3.12). Updates kommen per Dependabot (siehe .github/dependabot.yml).
+streamlit==1.68.0
+pandas==3.0.6
+plotly==7.2.0
+requests==2.34.2
+beautifulsoup4==4.15.0
+google-api-python-client==2.204.1
+google-auth==2.63.7

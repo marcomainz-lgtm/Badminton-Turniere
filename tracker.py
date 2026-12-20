@@ -3,85 +3,64 @@ import json
 import re
 import time
 import copy
-import hashlib
 import threading
+import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from requests.adapters import HTTPAdapter
 from bs4 import BeautifulSoup
 import urllib.parse
-from gist_db import load_gist_file, save_gist_file
+from gist_db import load_gist_file, save_gist_file, update_gist_file
+from config import DB_FILE, OPPONENTS_FILE, PLAYER_RECORDS_FILE, PASCAL_OVERLAY_FILE, PLAYERS
+from parsing import (  # noqa: F401  (teils nur zur Rückwärtskompatibilität re-exportiert)
+    today_berlin, parse_date_safe, event_disc_key, clean_player_name, is_youth_tournament,
+    extract_field_name, auto_detect_schedule_and_deadline,
+    is_valid_badminton_set, clean_badminton_scores, detect_league_tier, detect_tournament_discipline,
+    evaluate_single_player, TIER_ORDER, HARD_TIERS,
+)
+from gcal import (  # noqa: F401
+    sync_single_tournament_to_gcal, sync_tournaments_to_gcal, get_gcal_service, get_gcal_config,
+    build_gcal_event_body, _upsert_gcal_event,
+)
 import datetime
 from zoneinfo import ZoneInfo
 
-try:
-    from google.oauth2 import service_account
-    from googleapiclient.discovery import build
-    GCAL_AVAILABLE = True
-except ImportError:
-    GCAL_AVAILABLE = False
+log = logging.getLogger("badminton")
 
-NTFY_TOPIC = "my_badminton_tournaments_40764_v2"
-DB_FILE = "known_tournaments.json"
-OPPONENTS_FILE = "opponent_history.json"
-PLAYER_RECORDS_FILE = "player_records.json"
-PASCAL_OVERLAY_FILE = "player_data_pascal.json"
+
+def get_ntfy_topic():
+    """ntfy-Topic ausschließlich aus Umgebungsvariable oder Streamlit-Secrets (nie im Code)."""
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic:
+        try:
+            import streamlit as st
+            topic = str(st.secrets.get("ntfy_topic", "") or "").strip()
+        except Exception:
+            topic = ""
+    return topic
+
+
+NTFY_TOPIC = get_ntfy_topic()
 
 UUID_PATTERN = re.compile(r'([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})')
 
-PLAYERS_CONFIG = {
-    "marco": {
-        "key": "marco",
-        "display_name": "Marco Mainz",
-        "first_name": "Marco",
-        "last_name": "Mainz",
-        "club": "FC Langenfeld",
-        "member_id": "01-166428",
-        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
-        "profile_url": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b",
-        "patterns": [
-            re.compile(r'\bMarco\s+Mainz\b', re.IGNORECASE),
-            re.compile(r'\bMainz[,\s]+Marco\b', re.IGNORECASE)
-        ],
-        "league_urls": [
-            "https://dbv.turnier.de/sport/league/player?id=925D6245-1FA1-496D-9810-1439487E5801&player=18943",
-            "https://dbv.turnier.de/sport/league/player?id=066F2F48-EF43-47A8-999F-A2021BE81D09&player=21844"
-        ],
-        "tournament_profile_urls": [
-            "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments",
-            "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b/tournaments/2025"
-        ],
-        "opponents_file": "opponent_history.json",
-        "last_update_file": "last_update.json",
-        "enable_gcal": True,
-        "ntfy_topic": NTFY_TOPIC,
-    },
-    "pascal": {
-        "key": "pascal",
-        "display_name": "Pascal Ziehe",
-        "first_name": "Pascal",
-        "last_name": "Ziehe",
-        "club": "FC Langenfeld",
-        "member_id": "",
-        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
-        "profile_url": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b",
-        "patterns": [
-            re.compile(r'\bPascal\s+Ziehe\b', re.IGNORECASE),
-            re.compile(r'\bZiehe[,\s]+Pascal\b', re.IGNORECASE)
-        ],
-        "league_urls": [],
-        "tournament_profile_urls": [
-            "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b/tournaments",
-            "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b/tournaments/2025"
-        ],
-        "overlay_file": PASCAL_OVERLAY_FILE,
-        "opponents_file": "opponent_history_pascal.json",
-        "last_update_file": "last_update_pascal.json",
-        "enable_gcal": False,
-        "ntfy_topic": "",
-    }
-}
 
+def _build_players_config():
+    """Spielerkonfiguration für den Scraper aus config.PLAYERS (+ kompilierte Namensmuster)."""
+    cfg = {}
+    for key, p in PLAYERS.items():
+        first, last = re.escape(p["first_name"]), re.escape(p["last_name"])
+        c = dict(p)
+        c["patterns"] = [
+            re.compile(rf'\b{first}\s+{last}\b', re.IGNORECASE),
+            re.compile(rf'\b{last}[,\s]+{first}\b', re.IGNORECASE),
+        ]
+        c["ntfy_topic"] = NTFY_TOPIC if key == "marco" else ""
+        cfg[key] = c
+    return cfg
+
+
+PLAYERS_CONFIG = _build_players_config()
 PLAYER_CONFIG = PLAYERS_CONFIG["marco"]
 
 IGNORE_OPPONENT_WORDS = {
@@ -94,19 +73,65 @@ IGNORE_OPPONENT_WORDS = {
 }
 
 
-def parse_date_safe(date_str):
-    if not date_str:
-        return None
-    try:
-        return datetime.datetime.strptime(str(date_str).strip(), "%d.%m.%Y").date()
-    except Exception:
-        return None
+REG_KEYS = ("reg_he", "reg_hd", "reg_mx")
+USER_ONLY_FIELDS = ("notes", "full_he", "full_hd", "full_mx")
 
 
-def clean_player_name(raw_name):
-    if not raw_name:
-        return ""
-    return re.sub(r'\[[A-Za-z]{2,4}\]\s*', '', raw_name).strip()
+def apply_player_updates(entry, updates):
+    """
+    Übernimmt Scraper-Ergebnisse in einen Eintrag, ohne manuell gesetzte Felder
+    ("manual_fields", werden in der App unter 'Korrektur' gesperrt) zu überschreiben.
+    Meldungen (reg_*, registered) können jetzt auch auf False zurückgesetzt werden.
+    """
+    locked = set(entry.get("manual_fields") or [])
+    reg_locked = any(k in locked for k in REG_KEYS)
+
+    for k, val in updates.items():
+        if k in locked:
+            continue
+        if k == "registered":
+            if reg_locked:
+                continue
+            entry[k] = bool(val)
+        elif k in REG_KEYS:
+            entry[k] = bool(val)
+        elif val:
+            entry[k] = val
+
+    if "registered" not in locked and not reg_locked and any(entry.get(k) for k in REG_KEYS):
+        entry["registered"] = True
+
+
+def merge_user_edits(new_data, fresh):
+    """
+    Vor dem Speichern: Übernimmt aus dem FRISCHEN Gist-Stand alles, was Nutzer in der App
+    inzwischen geändert haben (Notizen, 'Voll'-Flags, manuell gesperrte Felder samt Werten),
+    damit der Scraper sie nicht mit seinem veralteten Stand überschreibt.
+    """
+    if not isinstance(fresh, dict):
+        return new_data
+    merged = {k: v for k, v in fresh.items() if k not in new_data}
+    for t_id, entry in new_data.items():
+        entry = dict(entry)
+        f = fresh.get(t_id)
+        if isinstance(f, dict):
+            locked = list(f.get("manual_fields") or [])
+            if locked:
+                entry["manual_fields"] = locked
+            else:
+                entry.pop("manual_fields", None)
+            for k in set(locked) | set(USER_ONLY_FIELDS):
+                if k in f:
+                    entry[k] = f[k]
+            if any(k in locked for k in REG_KEYS) and "registered" in f:
+                entry["registered"] = f["registered"]
+        merged[t_id] = entry
+    return merged
+
+
+def save_merged(filename, new_data):
+    """Speichert new_data im Gist, ohne zwischenzeitliche App-Edits zu verlieren."""
+    return update_gist_file(filename, lambda fresh: merge_user_edits(new_data, fresh))
 
 
 def is_real_player_name(name, player_cfg=None):
@@ -121,19 +146,6 @@ def is_real_player_name(name, player_cfg=None):
     if any(p.search(c_name) for p in player_cfg["patterns"]):
         return False
     return True
-
-
-def is_youth_tournament(title, tag_parts):
-    u_pattern = re.compile(r'^u\d+$', re.IGNORECASE)
-    for tag in tag_parts:
-        if u_pattern.match(tag.strip()):
-            return True
-    if re.search(r'\b[uU]\d{1,2}\b', title):
-        return True
-    youth_keywords = ['junior', 'kids', 'küken', 'schüler', 'jugend', 'nachwuchs', 'mini-cup', 'newcomer']
-    if any(kw in title.lower() for kw in youth_keywords):
-        return True
-    return False
 
 
 def get_headers():
@@ -227,67 +239,6 @@ def get_tournament_description(session, tournament_url):
     return ""
 
 
-def extract_field_name(text):
-    t_up = text.upper()
-    m_letter = re.search(r'\b([A-E])\b', t_up)
-    if m_letter:
-        return f"{m_letter.group(1)}-Feld"
-    if "PREMIUM" in t_up:
-        return "A-Feld"
-    if "STANDARD" in t_up:
-        return "B-Feld"
-    if "BASIC" in t_up or "HOBBY" in t_up or "FUN" in t_up:
-        return "C-Feld"
-    m_age = re.search(r'\b(O\d{2})\b', t_up)
-    if m_age:
-        return m_age.group(1)
-    return ""
-
-
-def auto_detect_schedule_and_deadline(description_text):
-    detected = {}
-    if not description_text:
-        return detected
-
-    d_lower = description_text.lower()
-
-    deadline_match = re.search(r'meldeschluss(?:\s*ist)?(?:\s*am)?[:\s]+(?:[a-zäöüß]+,?\s*)?(\d{1,2}\.\d{1,2}\.(?:\d{4})?)', d_lower)
-    if deadline_match:
-        detected["deadline"] = deadline_match.group(1)
-
-    if re.search(r'(?:samstag|sa\.?)[^\n\.\;]*\b(?:herrendoppel|damendoppel|doppel|hd|dd)\b', d_lower):
-        detected["day_hd"] = "Samstag"
-    elif re.search(r'(?:sonntag|so\.?)[^\n\.\;]*\b(?:herrendoppel|damendoppel|doppel|hd|dd)\b', d_lower):
-        detected["day_hd"] = "Sonntag"
-
-    if re.search(r'(?:samstag|sa\.?)[^\n\.\;]*\b(?:mixed|gemischt|mx)\b', d_lower):
-        detected["day_mx"] = "Samstag"
-    elif re.search(r'(?:sonntag|so\.?)[^\n\.\;]*\b(?:mixed|gemischt|mx)\b', d_lower):
-        detected["day_mx"] = "Sonntag"
-    elif re.search(r'(?:freitag|fr\.?)[^\n\.\;]*\b(?:mixed|gemischt|mx)\b', d_lower):
-        detected["day_mx"] = "Freitag"
-
-    if re.search(r'(?:samstag|sa\.?)[^\n\.\;]*\b(?:herreneinzel|dameneinzel|einzel|he|de)\b', d_lower):
-        detected["day_he"] = "Samstag"
-    elif re.search(r'(?:sonntag|so\.?)[^\n\.\;]*\b(?:herreneinzel|dameneinzel|einzel|he|de)\b', d_lower):
-        detected["day_he"] = "Sonntag"
-
-    return detected
-
-
-def clean_badminton_scores(text, won):
-    raw_pairs = re.findall(r'\b(\d{1,2})\s*[-:\s]\s*(\d{1,2})\b', text)
-    valid_sets = []
-    for s1, s2 in raw_pairs:
-        p1, p2 = int(s1), int(s2)
-        if (20 <= p1 <= 30 or 20 <= p2 <= 30) and p1 != p2 and max(p1, p2) <= 30:
-            if won:
-                valid_sets.append(f"{max(p1, p2)}:{min(p1, p2)}")
-            else:
-                valid_sets.append(f"{min(p1, p2)}:{max(p1, p2)}")
-    return ", ".join(valid_sets[:3])
-
-
 def fetch_player_profile_details(session, player_name, tournament_id=None, tournament_player_id=None, cache=None, cache_lock=None, known_profile_url=None):
     if cache is None:
         cache = {}
@@ -325,8 +276,8 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
                 prof_a = soup_tp.find('a', href=re.compile(r'/player/[0-9a-fA-F-]+/[A-Za-z0-9_=+-]+', re.I))
                 if prof_a:
                     profile_url = urllib.parse.urljoin("https://dbv.turnier.de", prof_a['href'])
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning("Profil-Abruf für %s: %s", c_name, e)
 
     if not profile_url:
         try:
@@ -342,8 +293,8 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
                     if all(p in txt for p in parts):
                         profile_url = urllib.parse.urljoin("https://dbv.turnier.de", a['href'])
                         break
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning("Profil-Abruf für %s: %s", c_name, e)
 
     record_str = "0:0"
     club_name = "-"
@@ -381,14 +332,9 @@ def fetch_player_profile_details(session, player_name, tournament_id=None, tourn
                             club_name = re.sub(r'\s*\d+$', '', t).strip()
                             break
 
-                txt_low = r.text.lower()
-                if "landesliga" in txt_low: detected_tier = "Landesliga"
-                elif "bezirksliga" in txt_low: detected_tier = "Bezirksliga"
-                elif "bezirksklasse" in txt_low: detected_tier = "Bezirksklasse"
-                elif "kreisliga" in txt_low: detected_tier = "Kreisliga"
-                elif "kreisklasse" in txt_low: detected_tier = "Kreisklasse"
-        except Exception:
-            pass
+                detected_tier = detect_league_tier(soup_p, r.text)
+        except Exception as e:
+            log.warning("Profil-Abruf für %s: %s", c_name, e)
 
     details = {
         "record": record_str,
@@ -529,11 +475,7 @@ def harvest_opponent_history(session, player_cfg=None, opp_profile_urls=None):
                             if not score_str or len(score_str.split(':')) < 2:
                                 continue
 
-                            disc = "HD"
-                            if any(k in txt.lower() for k in ['vanessa', 'joppien', 'thea', 'sommer', 'mixed', 'mx']):
-                                disc = "MX"
-                            elif len(my_row.find_all('a')) == 1:
-                                disc = "HE"
+                            disc = detect_tournament_discipline(match_box, my_row, txt, player_cfg)
 
                             core_score = ", ".join(score_str.split(', ')[:2])
 
@@ -608,56 +550,6 @@ def enrich_all_opponents_records(session, opp_history, player_records, player_ca
     return len(to_resolve)
 
 
-def evaluate_single_player(details, h2h_matches):
-    if len(h2h_matches) > 0:
-        h2h_wins = sum(1 for m in h2h_matches if m["won"])
-        h2h_losses = len(h2h_matches) - h2h_wins
-        if h2h_wins > h2h_losses and h2h_losses == 0:
-            return "🟢 Pflichtsieg", 20
-        elif h2h_wins > h2h_losses:
-            return "🟢 Pflichtsieg", 25
-        elif h2h_wins >= 1:
-            return "🟡 Schlagbar", 45
-        elif h2h_losses > 0:
-            return "🔴 Wird schwer", 75
-
-    rec_str = details.get("record", "0:0")
-    tier = details.get("league_tier", "")
-
-    if rec_str in ["0:0", "-", ""]:
-        return "⚪ Unbekannt", 10
-
-    w_val, l_val = 0, 0
-    if ":" in rec_str:
-        try:
-            parts = rec_str.split(":")
-            w_val, l_val = int(parts[0]), int(parts[1])
-        except ValueError:
-            pass
-
-    total_games = w_val + l_val
-
-    if tier in ["Bezirksklasse", "Bezirksliga", "Landesliga", "Verbandsliga"]:
-        return "🔴 Wird schwer", 70
-
-    if total_games >= 30:
-        win_ratio = w_val / total_games if total_games > 0 else 0
-        if win_ratio > 0.55:
-            return "🔴 Wird schwer", 65
-        elif w_val < l_val:
-            if w_val >= 100 and l_val <= (w_val * 2):
-                return "🟡 Schlagbar", 50
-            else:
-                return "🟢 Pflichtsieg", 25
-    else:
-        if w_val > l_val and w_val >= 15:
-            return "🟡 Schlagbar", 45
-        else:
-            return "🟢 Pflichtsieg", 25
-
-    return "🟡 Schlagbar", 45
-
-
 def fetch_tournament_pages(session, t_id, existing_entry, today):
     headers = get_headers()
     ev_responses = []
@@ -706,17 +598,31 @@ def fetch_tournament_pages(session, t_id, existing_entry, today):
     return ev_responses, soup_win
 
 
-def extract_player_updates_from_pages(session, t_id, existing_entry, player_cfg, ev_responses, soup_win, opp_history=None, player_records=None, player_cache_lock=None):
+def extract_player_updates_from_pages(session, t_id, existing_entry, player_cfg, ev_responses, soup_win, opp_history=None, player_records=None, player_cache_lock=None, own_entry=None):
     if not opp_history or not isinstance(opp_history, dict):
         opp_history = {}
     if player_records is None:
         player_records = {}
 
     updates = {}
+    if own_entry is None:
+        own_entry = existing_entry
+
+    fetched_disc = set()
+    matched_disc = set()
+    fetch_failed = False
 
     for event_name, r_ev in ev_responses:
+        ev_disc = event_disc_key(event_name)
+        if r_ev is None or r_ev.status_code != 200:
+            fetch_failed = True
+        elif ev_disc:
+            fetched_disc.add(ev_disc)
+
         if r_ev and r_ev.status_code == 200 and any(p.search(r_ev.text) for p in player_cfg["patterns"]):
             updates["registered"] = True
+            if ev_disc:
+                matched_disc.add(ev_disc)
             field_name = extract_field_name(event_name)
             soup_ev = BeautifulSoup(r_ev.content, 'html.parser')
 
@@ -982,6 +888,20 @@ def extract_player_updates_from_pages(session, t_id, existing_entry, player_cfg,
                         suffix = f"{t_info}{c_info}" if (t_info or c_info != ")") else ""
                         updates["next_opponent"] = f"vs. {opp_str}{suffix}"
 
+    # Abmeldungen erkennen: Disziplin wurde fehlerfrei geladen, der Spieler steht dort aber nicht mehr.
+    # Nur bei noch laufenden/kommenden Turnieren und nur, wenn ALLE Konkurrenzseiten geladen werden konnten.
+    end_dt_own = parse_date_safe(existing_entry.get("end_date"))
+    if not fetch_failed and fetched_disc and end_dt_own and end_dt_own >= today_berlin():
+        withdrawn = [d for d in (fetched_disc - matched_disc) if own_entry.get(f"reg_{d}")]
+        for d in withdrawn:
+            updates[f"reg_{d}"] = False
+        if withdrawn and not updates.get("registered"):
+            still_reg = any(
+                updates.get(f"reg_{d}", own_entry.get(f"reg_{d}")) for d in ("he", "hd", "mx")
+            )
+            if not still_reg:
+                updates["registered"] = False
+
     if soup_win is not None:
         win_text = soup_win.get_text()
         if any(p.search(win_text) for p in player_cfg["patterns"]):
@@ -1002,15 +922,16 @@ def extract_player_updates_from_pages(session, t_id, existing_entry, player_cfg,
     return updates
 
 
-def check_player_subpages(session, t_id, existing_entry, player_cfg=None, opp_history=None, player_records=None, player_cache_lock=None, today=None):
+def check_player_subpages(session, t_id, existing_entry, player_cfg=None, opp_history=None, player_records=None, player_cache_lock=None, today=None, own_entry=None):
     if player_cfg is None:
         player_cfg = PLAYER_CONFIG
     if today is None:
-        today = datetime.date.today()
+        today = today_berlin()
     ev_responses, soup_win = fetch_tournament_pages(session, t_id, existing_entry, today)
     return extract_player_updates_from_pages(
         session, t_id, existing_entry, player_cfg, ev_responses, soup_win,
-        opp_history=opp_history, player_records=player_records, player_cache_lock=player_cache_lock
+        opp_history=opp_history, player_records=player_records, player_cache_lock=player_cache_lock,
+        own_entry=own_entry
     )
 
 
@@ -1027,7 +948,7 @@ def scrape_tournaments(s):
     page = 1
     max_pages = 25
 
-    today = datetime.date.today()
+    today = today_berlin()
     start_filter = (today - datetime.timedelta(days=30)).strftime("%Y-%m-%dT00:00")
     end_filter = f"{max(today.year + 1, 2027)}-12-31T23:59"
 
@@ -1048,7 +969,7 @@ def scrape_tournaments(s):
             response = s.post(url, data=payload, headers=headers, timeout=15)
             response.raise_for_status()
         except Exception as e:
-            print(f"Fehler beim Laden von Seite {page}: {e}")
+            log.warning("Fehler beim Laden von Seite %s – bisherige Treffer: %s (%s)", page, len(tournaments), e)
             break
 
         soup = BeautifulSoup(response.content, 'html.parser')
@@ -1175,208 +1096,6 @@ def scrape_tournaments(s):
     return tournaments
 
 
-# --- GOOGLE KALENDER INTEGRATION ---
-def get_gcal_config():
-    creds_raw = (
-        os.environ.get("GOOGLE_CALENDAR_CREDENTIALS")
-        or os.environ.get("GCP_SERVICE_ACCOUNT")
-        or os.environ.get("GOOGLE_SERVICE_ACCOUNT")
-        or os.environ.get("GOOGLE_CREDENTIALS")
-        or os.environ.get("SERVICE_ACCOUNT_JSON")
-        or ""
-    )
-    cal_id = (
-        os.environ.get("GOOGLE_CALENDAR_ID")
-        or os.environ.get("GCAL_ID")
-        or os.environ.get("CALENDAR_ID")
-        or ""
-    )
-    sync_mode = os.environ.get("GCAL_SYNC_MODE", "all").lower()
-
-    try:
-        import streamlit as st
-        if not creds_raw:
-            for key in [
-                "google_calendar_credentials",
-                "gcp_service_account",
-                "google_service_account",
-                "google_credentials",
-                "service_account",
-            ]:
-                if key in st.secrets:
-                    val = st.secrets[key]
-                    creds_raw = dict(val) if hasattr(val, "items") else val
-                    break
-        if not cal_id:
-            for key in ["google_calendar_id", "gcal_id", "calendar_id"]:
-                if key in st.secrets and st.secrets[key]:
-                    cal_id = str(st.secrets[key]).strip()
-                    break
-        if "gcal_sync_mode" in st.secrets:
-            sync_mode = str(st.secrets["gcal_sync_mode"]).lower()
-    except Exception:
-        pass
-
-    return creds_raw, cal_id, sync_mode
-
-
-def get_gcal_service():
-    if not GCAL_AVAILABLE:
-        return None, None, "all", "Pakete 'google-api-python-client' / 'google-auth' nicht installiert."
-
-    creds_raw, cal_id, sync_mode = get_gcal_config()
-    if not creds_raw or not cal_id:
-        return None, None, sync_mode, "Zugangsdaten fehlen (CALENDAR_ID / Service-Account)."
-
-    try:
-        scopes = ["https://www.googleapis.com/auth/calendar"]
-        if isinstance(creds_raw, dict):
-            creds_info = dict(creds_raw)
-            if isinstance(creds_info.get("private_key"), str):
-                creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
-            credentials = service_account.Credentials.from_service_account_info(creds_info, scopes=scopes)
-        elif isinstance(creds_raw, str) and creds_raw.strip().startswith("{"):
-            creds_info = json.loads(creds_raw)
-            if isinstance(creds_info.get("private_key"), str):
-                creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
-            credentials = service_account.Credentials.from_service_account_info(creds_info, scopes=scopes)
-        elif isinstance(creds_raw, str) and os.path.exists(creds_raw):
-            credentials = service_account.Credentials.from_service_account_file(creds_raw, scopes=scopes)
-        else:
-            return None, None, sync_mode, "Ungültiges Format für Google-Credentials."
-
-        service = build("calendar", "v3", credentials=credentials, cache_discovery=False)
-        return service, cal_id, sync_mode, None
-    except Exception as e:
-        return None, None, sync_mode, f"Google Kalender Auth-Fehler: {e}"
-
-
-def build_gcal_event_body(t_item):
-    s_dt = parse_date_safe(t_item.get("start_date"))
-    e_dt = parse_date_safe(t_item.get("end_date")) or s_dt
-    if not s_dt:
-        return None
-
-    is_reg = bool(t_item.get("registered", False))
-    reg_parts = []
-    if t_item.get("reg_he"):
-        d = f" ({t_item.get('day_he')})" if t_item.get('day_he') else ""
-        reg_parts.append(f"Einzel{d}")
-    if t_item.get("reg_hd"):
-        p = f" mit {t_item.get('partner_hd')}" if t_item.get('partner_hd') else ""
-        d = f" ({t_item.get('day_hd')})" if t_item.get('day_hd') else ""
-        reg_parts.append(f"Doppel{p}{d}")
-    if t_item.get("reg_mx"):
-        p = f" mit {t_item.get('partner_mx')}" if t_item.get('partner_mx') else ""
-        d = f" ({t_item.get('day_mx')})" if t_item.get('day_mx') else ""
-        reg_parts.append(f"Mixed{p}{d}")
-
-    prefix = "✅ 🏸 " if is_reg else "🏸 "
-    summary = f"{prefix}{t_item.get('title', 'Badminton Turnier')}"
-
-    city = str(t_item.get("city", "")).strip()
-    location = city if city and city != "Unbekannt" else ""
-
-    desc_lines = [f"Turnierseite: {t_item.get('link', '')}"]
-    if t_item.get("organizer") and t_item.get("organizer") != "Unbekannt":
-        desc_lines.append(f"Ausrichter: {t_item['organizer']}")
-    if t_item.get("distance") is not None:
-        desc_lines.append(f"Entfernung: {t_item['distance']} km")
-    if t_item.get("deadline"):
-        desc_lines.append(f"Meldeschluss: {t_item['deadline']}")
-    if reg_parts:
-        desc_lines.append("Gemeldet: " + " | ".join(reg_parts))
-    if t_item.get("notes"):
-        desc_lines.append(f"Notiz: {t_item['notes']}")
-
-    return {
-        "summary": summary,
-        "location": location,
-        "description": "\n".join(desc_lines),
-        "start": {"date": s_dt.strftime("%Y-%m-%d")},
-        "end": {"date": (e_dt + datetime.timedelta(days=1)).strftime("%Y-%m-%d")},
-    }
-
-
-def sync_single_tournament_to_gcal(t_item):
-    service, cal_id, sync_mode, err = get_gcal_service()
-    if err or not service:
-        return False
-    if sync_mode == "registered" and not t_item.get("registered"):
-        return False
-
-    body = build_gcal_event_body(t_item)
-    if not body:
-        return False
-
-    body_hash = hashlib.md5(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
-    if t_item.get("gcal_event_id") and t_item.get("gcal_hash") == body_hash:
-        return False
-
-    try:
-        ev_id = t_item.get("gcal_event_id")
-        if ev_id:
-            try:
-                service.events().patch(calendarId=cal_id, eventId=ev_id, body=body).execute()
-                t_item["gcal_hash"] = body_hash
-                return True
-            except Exception:
-                pass
-        created = service.events().insert(calendarId=cal_id, body=body).execute()
-        t_item["gcal_event_id"] = created.get("id", "")
-        t_item["gcal_hash"] = body_hash
-        return True
-    except Exception as e:
-        print(f"Google Kalender Fehler bei {t_item.get('title')}: {e}")
-        return False
-
-
-def sync_tournaments_to_gcal(known_tournaments):
-    service, cal_id, sync_mode, err = get_gcal_service()
-    if err:
-        return f"ℹ️ Google Kalender Sync übersprungen: {err}"
-
-    today = datetime.date.today()
-    created_cnt = 0
-    updated_cnt = 0
-
-    for t_id, t_item in known_tournaments.items():
-        e_dt = parse_date_safe(t_item.get("end_date")) or parse_date_safe(t_item.get("start_date"))
-        if not e_dt:
-            continue
-        if e_dt < (today - datetime.timedelta(days=7)) and not t_item.get("gcal_event_id"):
-            continue
-        if sync_mode == "registered" and not t_item.get("registered"):
-            continue
-
-        body = build_gcal_event_body(t_item)
-        if not body:
-            continue
-
-        body_hash = hashlib.md5(json.dumps(body, sort_keys=True).encode("utf-8")).hexdigest()
-        if t_item.get("gcal_event_id") and t_item.get("gcal_hash") == body_hash:
-            continue
-
-        try:
-            ev_id = t_item.get("gcal_event_id")
-            if ev_id:
-                try:
-                    service.events().patch(calendarId=cal_id, eventId=ev_id, body=body).execute()
-                    t_item["gcal_hash"] = body_hash
-                    updated_cnt += 1
-                    continue
-                except Exception:
-                    pass
-            created = service.events().insert(calendarId=cal_id, body=body).execute()
-            t_item["gcal_event_id"] = created.get("id", "")
-            t_item["gcal_hash"] = body_hash
-            created_cnt += 1
-        except Exception as e:
-            print(f"Google Kalender Sync-Fehler ({t_item.get('title')}): {e}")
-
-    return f"📅 Google Kalender synchronisiert: {created_cnt} neu eingetragen, {updated_cnt} aktualisiert."
-
-
 def send_push_notification(new_items, ntfy_topic=NTFY_TOPIC):
     if not new_items or not ntfy_topic:
         return
@@ -1430,8 +1149,14 @@ def mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay):
 
 
 def check_for_updates(player_key="marco"):
-    for _ in check_for_updates_generator(player_key=player_key):
-        pass
+    failure = None
+    for msg in check_for_updates_generator(player_key=player_key):
+        print(msg, flush=True)
+        if isinstance(msg, str) and msg.startswith("🚨"):
+            failure = msg
+    if failure:
+        # Damit die GitHub Action bei Datenbank-/Speicherfehlern nicht grün bleibt
+        raise RuntimeError(failure)
 
 
 def check_for_updates_generator(player_key="marco"):
@@ -1463,7 +1188,7 @@ def check_for_updates_generator(player_key="marco"):
     except Exception:
         player_records = {}
 
-    today = datetime.date.today()
+    today = today_berlin()
     player_cache_lock = threading.Lock()
 
     # --- MODUS PASCAL-ONLY (ohne Turnier-Crawl) ---
@@ -1503,7 +1228,7 @@ def check_for_updates_generator(player_key="marco"):
             p_entry = copy.deepcopy(pascal_overlay.get(t_id, {}))
             sub_updates = check_player_subpages(
                 session, t_id, base_t, pascal_cfg, pascal_opp_history, player_records,
-                player_cache_lock=player_cache_lock, today=today
+                player_cache_lock=player_cache_lock, today=today, own_entry=p_entry
             )
             logs = []
             if sub_updates.get("registered") and not p_entry.get("registered"):
@@ -1513,9 +1238,7 @@ def check_for_updates_generator(player_key="marco"):
                 if sub_updates.get("reg_mx"): disc_info.append(f"MX ({sub_updates.get('field_mx', '')})")
                 logs.append(f"🎯 Treffer bei '{base_t.get('title')}': Pascal gemeldet für {', '.join(disc_info)}!")
 
-            for k, val in sub_updates.items():
-                if val:
-                    p_entry[k] = val
+            apply_player_updates(p_entry, sub_updates)
 
             end_dt = parse_date_safe(base_t.get("end_date"))
             if end_dt and end_dt < (today - datetime.timedelta(days=2)):
@@ -1541,7 +1264,7 @@ def check_for_updates_generator(player_key="marco"):
             yield f"🤝 {synced_cnt} gemeinsame Doppel-Ergebnisse von Marco auf Pascal übertragen."
 
         try:
-            save_gist_file(PASCAL_OVERLAY_FILE, pascal_overlay)
+            save_merged(PASCAL_OVERLAY_FILE, pascal_overlay)
             save_gist_file(PLAYER_RECORDS_FILE, player_records)
             now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
             save_gist_file(pascal_cfg["last_update_file"], {"timestamp": now_str})
@@ -1595,9 +1318,12 @@ def check_for_updates_generator(player_key="marco"):
     yield "Suche nach aktuellen & kommenden Turnieren auf turnier.de..."
     try:
         current_list = scrape_tournaments(session)
+        if not current_list:
+            yield "🚨 Keine Turniere gefunden – turnier.de nicht erreichbar oder Seitenstruktur geändert? Abbruch, Datenbank bleibt unverändert."
+            return
         yield f"Gefunden: {len(current_list)} Turniere im 100km-Umkreis um Langenfeld."
     except Exception as e:
-        yield f"Fehler beim Scraping: {e}"
+        yield f"🚨 Fehler beim Scraping: {e}"
         return
 
     new_tournaments = []
@@ -1630,7 +1356,7 @@ def check_for_updates_generator(player_key="marco"):
             if marco_entry["description"]:
                 sch = auto_detect_schedule_and_deadline(marco_entry["description"])
                 for k in ["day_he", "day_hd", "day_mx", "deadline"]:
-                    if sch.get(k) and not marco_entry.get(k):
+                    if sch.get(k) and not marco_entry.get(k) and k not in (marco_entry.get("manual_fields") or []):
                         marco_entry[k] = sch[k]
             need_marco = True
             need_pascal = True
@@ -1653,7 +1379,7 @@ def check_for_updates_generator(player_key="marco"):
                 if desc:
                     sch = auto_detect_schedule_and_deadline(desc)
                     for k in ["day_he", "day_hd", "day_mx", "deadline"]:
-                        if sch.get(k) and not marco_entry.get(k):
+                        if sch.get(k) and not marco_entry.get(k) and k not in (marco_entry.get("manual_fields") or []):
                             marco_entry[k] = sch[k]
 
             end_dt = parse_date_safe(marco_entry.get("end_date"))
@@ -1679,16 +1405,15 @@ def check_for_updates_generator(player_key="marco"):
                     if m_up.get("reg_he"): disc_info.append(f"HE ({m_up.get('field_he', '')})")
                     if m_up.get("reg_mx"): disc_info.append(f"MX ({m_up.get('field_mx', '')})")
                     logs.append(f"🎯 Marco bei '{marco_entry['title']}': Gemeldet für {', '.join(disc_info)}!")
-                for k, val in m_up.items():
-                    if val:
-                        marco_entry[k] = val
+                apply_player_updates(marco_entry, m_up)
                 if end_dt and end_dt < (today - datetime.timedelta(days=2)):
                     marco_entry["post_event_synced"] = True
 
             if need_pascal:
                 p_up = extract_player_updates_from_pages(
                     session, t_id, marco_entry, pascal_cfg, ev_responses, soup_win,
-                    opp_history=pascal_opp_history, player_records=player_records, player_cache_lock=player_cache_lock
+                    opp_history=pascal_opp_history, player_records=player_records, player_cache_lock=player_cache_lock,
+                    own_entry=pascal_entry
                 )
                 if p_up.get("registered") and not pascal_entry.get("registered"):
                     disc_info = []
@@ -1696,9 +1421,7 @@ def check_for_updates_generator(player_key="marco"):
                     if p_up.get("reg_he"): disc_info.append(f"HE ({p_up.get('field_he', '')})")
                     if p_up.get("reg_mx"): disc_info.append(f"MX ({p_up.get('field_mx', '')})")
                     logs.append(f"🎯 Pascal bei '{marco_entry['title']}': Gemeldet für {', '.join(disc_info)}!")
-                for k, val in p_up.items():
-                    if val:
-                        pascal_entry[k] = val
+                apply_player_updates(pascal_entry, p_up)
                 if end_dt and end_dt < (today - datetime.timedelta(days=2)):
                     pascal_entry["post_event_synced"] = True
 
@@ -1728,8 +1451,8 @@ def check_for_updates_generator(player_key="marco"):
         yield f"🤝 {synced_cnt} gemeinsame Doppel-Ergebnisse von Marco auf Pascal übertragen."
 
     try:
-        save_gist_file(DB_FILE, known_tournaments)
-        save_gist_file(PASCAL_OVERLAY_FILE, pascal_overlay)
+        save_merged(DB_FILE, known_tournaments)
+        save_merged(PASCAL_OVERLAY_FILE, pascal_overlay)
         save_gist_file(PLAYER_RECORDS_FILE, player_records)
         now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
         save_gist_file(marco_cfg["last_update_file"], {"timestamp": now_str})
@@ -1747,4 +1470,5 @@ def check_for_updates_generator(player_key="marco"):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     check_for_updates()

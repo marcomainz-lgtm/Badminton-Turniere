@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import json
+import copy
 import os
 import datetime
 import html
@@ -8,16 +9,27 @@ import re
 import urllib.parse
 from zoneinfo import ZoneInfo
 import plotly.graph_objects as go
-from gist_db import load_gist_file, save_gist_file, DatabaseConnectionError
+from gist_db import load_gist_file, save_gist_file, update_gist_file, DatabaseConnectionError
+from auth import verify_login, configured_users
+from config import DB_FILE, PLAYER_RECORDS_FILE, PLAYERS
+from parsing import today_berlin
+from styles import APP_CSS
 
 # --- HILFSFUNKTION FÜR SAUBERES HTML-RENDERING ---
 def clean_html(html_str: str) -> str:
     return re.sub(r'\s+', ' ', html_str).strip()
 
 
+def safe_url(url) -> str:
+    """Erlaubt nur http(s)-Links und escaped sie für die Verwendung in HTML-Attributen."""
+    u = str(url or "").strip()
+    if not re.match(r'^https?://', u, re.IGNORECASE):
+        return ""
+    return html.escape(u, quote=True)
+
+
 # --- PROFIL-KONFIGURATION FÜR MULTI-USER (GEMEINSAME TURNIERDATENBANK) ---
-BASE_DB_FILE = "known_tournaments.json"
-PLAYER_RECORDS_FILE = "player_records.json"
+BASE_DB_FILE = DB_FILE
 
 PERSONAL_DEFAULTS = {
     "registered": False,
@@ -41,54 +53,8 @@ PERSONAL_DEFAULTS = {
     "field_analysis": {},
 }
 
-PROFILES = {
-    "marco": {
-        "key": "marco",
-        "display_name": "Marco Mainz",
-        "member_id": "01-166428",
-        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
-        "overlay_file": None,
-        "opponents_file": "opponent_history.json",
-        "vacations_file": "vacations.json",
-        "last_update_file": "last_update.json",
-        "enable_gcal": True,
-        "partners_hd": {
-            "Jan Hammer": "https://dbv.turnier.de/player-profile/9070AF83-4EA3-40E0-B402-F41456147AB5",
-            "Robert Reiz": "https://dbv.turnier.de/player-profile/A4F29174-65A0-4FEA-8C5E-224EFC5A2852",
-            "Jesper Städtler": "https://dbv.turnier.de/player-profile/5CFDBFE1-E055-4479-B657-FD1CB6DEFF48",
-            "Matthias Knaupp": "https://dbv.turnier.de/player-profile/6DD055FA-B009-4A2B-BBDA-43D15F0F894F",
-            "Karl Olschewski": "https://dbv.turnier.de/player-profile/E2FB7DDF-AB7C-43EE-A78A-389874F1E440",
-            "Pascal Ziehe": "https://dbv.turnier.de/player-profile/6c7076f7-d154-4a45-ad71-0b6e2d747b2b"
-        },
-        "partners_mx": {
-            "Thea Renate Sommer": "https://dbv.turnier.de/player-profile/033259D7-903F-4928-B87B-BB8896DBF827",
-            "Vanessa Joppien": "https://dbv.turnier.de/player-profile/76DA93E6-43E2-45CE-B28F-FDA12433FDBA"
-        },
-    },
-    "pascal": {
-        "key": "pascal",
-        "display_name": "Pascal Ziehe",
-        "member_id": "",
-        "org_code": "E3B0DC28-EDDE-426A-9DD9-600D26DCF680",
-        "overlay_file": "player_data_pascal.json",
-        "opponents_file": "opponent_history_pascal.json",
-        "vacations_file": "vacations_pascal.json",
-        "last_update_file": "last_update_pascal.json",
-        "enable_gcal": False,
-        "partners_hd": {
-            "Marco Mainz": "https://dbv.turnier.de/player-profile/68c830e9-afd8-4adb-bb6a-22a84a98a64b",
-            "Jan Hammer": "https://dbv.turnier.de/player-profile/9070AF83-4EA3-40E0-B402-F41456147AB5",
-            "Robert Reiz": "https://dbv.turnier.de/player-profile/A4F29174-65A0-4FEA-8C5E-224EFC5A2852",
-            "Jesper Städtler": "https://dbv.turnier.de/player-profile/5CFDBFE1-E055-4479-B657-FD1CB6DEFF48",
-            "Matthias Knaupp": "https://dbv.turnier.de/player-profile/6DD055FA-B009-4A2B-BBDA-43D15F0F894F",
-            "Karl Olschewski": "https://dbv.turnier.de/player-profile/E2FB7DDF-AB7C-43EE-A78A-389874F1E440"
-        },
-        "partners_mx": {
-            "Thea Renate Sommer": "https://dbv.turnier.de/player-profile/033259D7-903F-4928-B87B-BB8896DBF827",
-            "Vanessa Joppien": "https://dbv.turnier.de/player-profile/76DA93E6-43E2-45CE-B28F-FDA12433FDBA"
-        },
-    }
-}
+# Spielerprofile stammen aus config.py (gemeinsame Quelle mit dem Scraper)
+PROFILES = copy.deepcopy(PLAYERS)
 
 
 # --- HILFSFUNKTIONEN FÜR DIE DATENBANK MIT CACHING ---
@@ -100,26 +66,29 @@ def load_vacations(vac_file):
     except Exception:
         return {}
 
-def save_vacations(vac_file, vacations):
-    save_gist_file(vac_file, vacations)
-    st.cache_data.clear()
-
 def add_vacation(vac_file, start, end, note):
-    vacations = dict(load_vacations(vac_file))
     v_id = str(int(datetime.datetime.now().timestamp()))
-    vacations[v_id] = {
+    entry = {
         "id": v_id,
         "start_date": start.strftime("%d.%m.%Y"),
         "end_date": end.strftime("%d.%m.%Y"),
         "note": note
     }
-    save_vacations(vac_file, vacations)
+
+    def mutate(data):
+        data[v_id] = entry
+        return data
+
+    update_gist_file(vac_file, mutate)  # auf Basis des frischen Gist-Stands
+    load_vacations.clear()
 
 def delete_vacation(vac_file, v_id):
-    vacations = dict(load_vacations(vac_file))
-    if v_id in vacations:
-        del vacations[v_id]
-        save_vacations(vac_file, vacations)
+    def mutate(data):
+        data.pop(v_id, None)
+        return data
+
+    update_gist_file(vac_file, mutate)
+    load_vacations.clear()
 
 @st.cache_data(ttl=60)
 def load_tournaments_data(db_file):
@@ -135,9 +104,50 @@ def load_player_overlay(overlay_file):
     except Exception:
         return {}
 
-def save_tournaments_data(db_file, data):
-    save_gist_file(db_file, data)
-    st.cache_data.clear()
+# Felder, die der Scraper automatisch setzt. Werden sie manuell geändert, werden sie
+# unter "manual_fields" gesperrt und vom Scraper nicht mehr überschrieben.
+SCRAPER_MANAGED_FIELDS = {
+    "reg_he", "reg_hd", "reg_mx", "partner_hd", "partner_mx",
+    "day_he", "day_hd", "day_mx",
+    "placement_he", "placement_hd", "placement_mx",
+    "field_he", "field_hd", "field_mx",
+}
+
+
+def _norm_val(v):
+    if isinstance(v, bool):
+        return v
+    if v is None:
+        return ""
+    try:
+        if pd.isnull(v):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return str(v).strip()
+
+
+def save_tournament_fields(db_file, t_id, fields, manual_keys=(), release_lock=False, must_exist=False):
+    """
+    Schreibt NUR die übergebenen Felder eines Turniers, und zwar auf Basis des frisch
+    geladenen Gist-Stands. Parallele Scraper-Läufe oder andere Edits gehen so nicht verloren.
+    """
+    def mutate(data):
+        if must_exist and t_id not in data:
+            return data
+        entry = dict(data.get(t_id) or {})
+        entry.update(fields)
+        if release_lock:
+            entry.pop("manual_fields", None)
+        elif manual_keys:
+            entry["manual_fields"] = sorted(set(entry.get("manual_fields", [])) | set(manual_keys))
+        data[t_id] = entry
+        return data
+
+    result = update_gist_file(db_file, mutate)
+    load_tournaments_data.clear()
+    load_player_overlay.clear()
+    return result.get(t_id, {})
 
 @st.cache_data(ttl=60)
 def load_last_update_cached(last_update_file):
@@ -174,28 +184,9 @@ def load_player_records():
         return {}
 
 
-# --- SICHERER IMPORT MIT AUTOMATISCHEM FALLBACK ---
-try:
-    from tracker import check_for_updates_generator, DB_FILE, sync_single_tournament_to_gcal
-except ImportError:
-    sync_single_tournament_to_gcal = None
-    try:
-        from tracker import check_for_updates_generator, DB_FILE
-    except ImportError:
-        try:
-            from tracker import DB_FILE
-        except ImportError:
-            DB_FILE = BASE_DB_FILE
-
-        def check_for_updates_generator(player_key="marco"):
-            yield "⚠️ Hinweis: tracker.py ist auf dem Server noch nicht synchronisiert."
-            yield "Führe Standard-Aktualisierung im Hintergrund aus..."
-            try:
-                from tracker import check_for_updates
-                check_for_updates(player_key=player_key)
-                yield "Standard-Aktualisierung erfolgreich beendet!"
-            except Exception as e:
-                yield f"Fehler bei der Aktualisierung: {e}"
+# --- TRACKER / KALENDER ---
+from tracker import check_for_updates_generator
+from gcal import sync_single_tournament_to_gcal
 
 
 st.set_page_config(page_title="Badminton Turniere", page_icon="🏸", layout="wide")
@@ -226,365 +217,7 @@ FIELD_OPTIONS = [
     "Sonstiges"
 ]
 
-st.markdown(
-    """
-    <style>
-    [data-testid="stAppViewContainer"] {
-        overflow-x: clip !important;
-    }
-
-    button[data-testid="stTextInput-VisibilityButton"] { display: none !important; }
-    .card-inner-container { font-family: 'Inter', -apple-system, sans-serif; width: 100%; box-sizing: border-box; }
-    .js-plotly-plot .plotly, .js-plotly-plot .gl-container, .user-select-none.svg-container { touch-action: pan-y !important; }
-
-    /* Lebendiger Titel & Monats-Akzent */
-    .app-title-wrap {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin: 4px 0 8px 0;
-    }
-    .app-title-text {
-        font-size: 1.65rem;
-        font-weight: 800;
-        background: linear-gradient(90deg, #f8fafc 0%, #67e8f9 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        line-height: 1.2;
-    }
-    .app-update-caption {
-        font-size: 0.75rem;
-        color: #64748b;
-    }
-    .month-heading {
-        font-size: 0.88rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.9px;
-        color: #e2e8f0;
-        border-left: 3.5px solid #22d3ee;
-        padding-left: 10px;
-        margin: 22px 0 10px 0;
-    }
-
-    /* Expander Styling */
-    div[data-testid="stExpander"] { border: none !important; background: transparent !important; box-shadow: none !important; }
-    div[data-testid="stExpander"] > details { border: none !important; background: transparent !important; }
-    div[data-testid="stExpander"] > details > summary {
-        background: rgba(34, 211, 238, 0.04) !important;
-        border: 1px solid rgba(34, 211, 238, 0.16) !important;
-        border-radius: 10px !important;
-        padding: 7px 13px !important;
-        color: #cbd5e1 !important;
-        font-size: 0.85rem !important;
-    }
-    div[data-testid="stExpander"] > details > div[data-testid="stExpanderDetails"] {
-        padding-left: 0 !important;
-        padding-right: 0 !important;
-        border: none !important;
-    }
-
-    /* Kopfzeile (Profil + Login Popover) */
-    div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) {
-        align-items: center !important;
-        margin-bottom: 2px !important;
-        width: 100% !important;
-    }
-    @media (max-width: 768px) {
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) {
-            display: flex !important;
-            flex-direction: row !important;
-            flex-wrap: nowrap !important;
-            align-items: center !important;
-            gap: 8px !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) > div:first-child {
-            flex: 1 1 auto !important;
-            min-width: 0 !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) > div:nth-child(2) {
-            display: none !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) > div:last-child {
-            flex: 0 0 auto !important;
-            width: auto !important;
-            min-width: 96px !important;
-        }
-        div[data-testid="stHorizontalBlock"]:has(.top-nav-marker) button {
-            white-space: nowrap !important;
-        }
-    }
-
-    /* Frisches Spotlight */
-    .spotlight-fresh {
-        background: linear-gradient(135deg, rgba(34, 211, 238, 0.14) 0%, rgba(16, 185, 129, 0.1) 100%);
-        border: 1.5px solid rgba(34, 211, 238, 0.38);
-        border-radius: 12px;
-        padding: 12px 15px;
-        margin: 6px 0 12px 0;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-    }
-    .spotlight-label {
-        font-size: 0.72rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        color: #67e8f9;
-        margin-bottom: 3px;
-    }
-    .spotlight-label.is-today { color: #fca5a5; }
-    .spotlight-label.is-tomorrow { color: #fcd34d; }
-
-    div[data-baseweb="tab-list"] { gap: 8px !important; margin-bottom: 10px !important; }
-
-    /* Analyse Container */
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-hotspot-container),
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-opponents-container),
-    div[data-testid="stContainer"]:has(.zeit-chart-container),
-    div[data-testid="stContainer"]:has(.zeit-hotspot-container),
-    div[data-testid="stContainer"]:has(.zeit-opponents-container) {
-        background-color: #12161f !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 12px !important;
-        padding: 14px 18px !important;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25) !important;
-        min-height: 290px !important;
-        box-sizing: border-box !important;
-    }
-    @media (max-width: 768px) {
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-chart-container),
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-hotspot-container),
-        div[data-testid="stVerticalBlockBorderWrapper"]:has(.zeit-opponents-container),
-        div[data-testid="stContainer"]:has(.zeit-chart-container),
-        div[data-testid="stContainer"]:has(.zeit-hotspot-container),
-        div[data-testid="stContainer"]:has(.zeit-opponents-container) {
-            min-height: auto !important;
-            margin-bottom: 10px !important;
-        }
-    }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-    @media (max-width: 768px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
-    .kpi-tile { background: linear-gradient(180deg, #151b26 0%, #11151e 100%); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 12px; padding: 12px 14px; box-sizing: border-box; }
-    .kpi-label { font-size: 0.72rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-    .kpi-value { font-size: 1.45rem; font-weight: 800; color: #f8fafc; line-height: 1.15; }
-    .kpi-sub { font-size: 0.74rem; color: #64748b; margin-top: 3px; }
-
-    .zeit-header-title { font-size: 0.78rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
-    .zeit-hero-number { font-size: 1.6rem; font-weight: 800; color: #f8fafc; line-height: 1.1; margin-bottom: 3px; }
-    .zeit-hero-sub { font-size: 0.78rem; color: #64748b; margin-bottom: 10px; }
-    .zeit-kpi-row { display: flex; gap: 6px; flex-wrap: wrap; }
-    .zeit-kpi-tag { font-size: 0.72rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: #e2e8f0; }
-
-    /* Karten-Akzente für Gemeldet / Spieltag */
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.reg-card-marker) {
-        border: 1.5px solid rgba(16, 185, 129, 0.5) !important;
-        background: linear-gradient(180deg, rgba(16, 185, 129, 0.07) 0%, rgba(17, 21, 30, 0) 65%) !important;
-        border-radius: 14px !important;
-    }
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.reg-card-marker) > div { border: none !important; }
-
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.today-card-marker) {
-        border: 2px solid #ef4444 !important;
-        background: linear-gradient(180deg, rgba(239, 68, 68, 0.14) 0%, rgba(17, 21, 30, 0) 70%) !important;
-        box-shadow: 0 0 20px rgba(239, 68, 68, 0.3) !important;
-        border-radius: 14px !important;
-    }
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.today-card-marker) > div { border: none !important; }
-
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.tomorrow-card-marker) {
-        border: 2px solid #f59e0b !important;
-        background: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, rgba(17, 21, 30, 0) 70%) !important;
-        border-radius: 14px !important;
-    }
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.tomorrow-card-marker) > div { border: none !important; }
-
-    /* Lebendige Turnierkarte */
-    .t-header {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        margin-bottom: 12px;
-    }
-    .t-logo {
-        width: 58px;
-        height: 58px;
-        border-radius: 12px;
-        object-fit: contain;
-        padding: 4px;
-        flex-shrink: 0;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        background: #f8fafc;
-        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
-        box-sizing: border-box;
-    }
-    @media (max-width: 768px) {
-        .t-logo { width: 50px; height: 50px; }
-    }
-    .t-title-wrap { min-width: 0; flex: 1 1 auto; }
-    .t-title {
-        font-size: 1.03rem;
-        font-weight: 700;
-        color: #f8fafc;
-        line-height: 1.3;
-        word-break: break-word;
-    }
-    .t-meta-clean {
-        font-size: 0.8rem;
-        color: #94a3b8;
-        margin-top: 3px;
-        line-height: 1.35;
-    }
-    .t-badge-inline {
-        font-size: 0.68rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        padding: 2px 7px;
-        border-radius: 9999px;
-        margin-left: 6px;
-        vertical-align: middle;
-        display: inline-block;
-    }
-    .badge-dabei {
-        background: rgba(16, 185, 129, 0.2);
-        color: #6ee7b7;
-        border: 1px solid rgba(16, 185, 129, 0.45);
-    }
-
-    /* Die 3 Disziplin-Kacheln nebeneinander – frisch & farbig abgestimmt */
-    .disc-trio {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
-        margin-top: 4px;
-    }
-    @media (max-width: 768px) {
-        .disc-trio { gap: 6px; }
-    }
-    .disc-box {
-        background: rgba(56, 189, 248, 0.045);
-        border: 1px solid rgba(56, 189, 248, 0.18);
-        border-radius: 10px;
-        padding: 9px 6px;
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        min-height: 78px;
-        box-sizing: border-box;
-        transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .disc-box:hover {
-        transform: translateY(-1px);
-        border-color: rgba(56, 189, 248, 0.35);
-    }
-    .disc-box.is-reg {
-        background: linear-gradient(180deg, rgba(16, 185, 129, 0.18) 0%, rgba(16, 185, 129, 0.08) 100%);
-        border: 1.5px solid #10b981;
-        box-shadow: 0 2px 10px rgba(16, 185, 129, 0.15);
-    }
-    .disc-box.is-double {
-        background: rgba(239, 68, 68, 0.14);
-        border: 1.5px solid #ef4444;
-    }
-    .disc-box.is-vac {
-        background: rgba(59, 130, 246, 0.1);
-        border: 1px dashed rgba(96, 165, 250, 0.5);
-    }
-    .disc-box.is-muted {
-        background: rgba(255, 255, 255, 0.015);
-        border: 1px solid rgba(255, 255, 255, 0.06);
-        opacity: 0.6;
-    }
-    .disc-box.is-gold {
-        border: 1.5px solid #f59e0b !important;
-        background: linear-gradient(180deg, rgba(245, 158, 11, 0.2) 0%, rgba(245, 158, 11, 0.07) 100%) !important;
-    }
-    .disc-box.is-silver {
-        border: 1.5px solid #cbd5e1 !important;
-        background: linear-gradient(180deg, rgba(148, 163, 184, 0.18) 0%, rgba(148, 163, 184, 0.06) 100%) !important;
-    }
-    .disc-box.is-bronze {
-        border: 1.5px solid #f97316 !important;
-        background: linear-gradient(180deg, rgba(249, 115, 22, 0.18) 0%, rgba(249, 115, 22, 0.06) 100%) !important;
-    }
-
-    .disc-box-title {
-        font-size: 0.68rem;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: #7dd3fc;
-    }
-    .disc-box.is-reg .disc-box-title { color: #6ee7b7; }
-    .disc-box.is-muted .disc-box-title { color: #64748b; }
-    .disc-box.is-vac .disc-box-title { color: #93c5fd; }
-
-    .disc-box-day {
-        font-size: 0.74rem;
-        font-weight: 700;
-        color: #f1f5f9;
-        margin: 3px 0;
-    }
-    .disc-box-day.is-tba { color: #64748b; font-weight: 500; }
-
-    .disc-box-status {
-        font-size: 0.72rem;
-        color: #7dd3fc;
-        font-weight: 600;
-        line-height: 1.25;
-        word-break: break-word;
-    }
-    .disc-box.is-muted .disc-box-status { color: #64748b; font-weight: 500; }
-    .disc-box.is-reg .disc-box-status { color: #4ade80; font-weight: 700; }
-    .disc-box.is-reg .disc-box-status a { color: #6ee7b7; text-decoration: underline; }
-    .disc-box.is-double .disc-box-status { color: #fca5a5; font-weight: 700; }
-    .disc-box.is-vac .disc-box-status { color: #93c5fd; }
-    .disc-box.is-gold .disc-box-status { color: #fde68a; }
-    .disc-box.is-silver .disc-box-status { color: #e2e8f0; }
-    .disc-box.is-bronze .disc-box-status { color: #fdba74; }
-
-    .t-footer-clean {
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        margin-top: 10px;
-    }
-    .t-link-accent {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #38bdf8 !important;
-        text-decoration: none !important;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: rgba(56, 189, 248, 0.08);
-        border: 1px solid rgba(56, 189, 248, 0.22);
-        transition: all 0.15s ease;
-    }
-    .t-link-accent:hover {
-        background: rgba(56, 189, 248, 0.18);
-        border-color: rgba(56, 189, 248, 0.5);
-    }
-
-    /* Gegnerscouting */
-    .scouting-team-card { border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; padding: 8px 10px; margin-bottom: 7px; width: 100%; box-sizing: border-box; }
-    .scouting-team-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
-    .scouting-player-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; }
-    .scouting-player-info { min-width: 0; flex: 1 1 auto; }
-    .scouting-player-stats { display: flex; gap: 5px; flex-shrink: 0; align-items: center; }
-    .scouting-stat-pill {
-        font-size: 0.72rem; padding: 2px 6px; border-radius: 4px; white-space: nowrap;
-        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: #cbd5e1;
-    }
-    .opp-link:hover { text-decoration: underline !important; color: #22d3ee !important; }
-    .opp-h2h-badge:hover { filter: brightness(1.2); border-color: rgba(34, 211, 238, 0.5) !important; }
-    </style>
-    """,
-    unsafe_allow_html=True
-)
+st.markdown(APP_CSS, unsafe_allow_html=True)
 
 if 'logged_in_user' not in st.session_state:
     st.session_state['logged_in_user'] = None
@@ -619,31 +252,20 @@ with col_login:
             st.rerun()
     else:
         with st.popover("🔐 Login", use_container_width=True):
-            admin_password = st.text_input("Passwort", type="password", placeholder="Passwort eingeben", key="secret_login")
-            login_clicked = st.button("Anmelden", key="login_submit_btn", use_container_width=True)
-
-            entered_pwd = admin_password.strip().lower() if admin_password else ""
-            marco_pwd = str(st.secrets.get("admin_password", "marco2026")).strip().lower()
-            pascal_pwd = str(st.secrets.get("pascal_password", "pascal2026")).strip().lower()
-
-            valid_marco = {marco_pwd, "marco123", "marco2026"}
-            valid_pascal = {pascal_pwd, "pascal2026"}
-
-            if (login_clicked or admin_password) and entered_pwd:
-                if entered_pwd in valid_pascal and entered_pwd not in valid_marco:
-                    st.session_state['logged_in_user'] = "pascal"
-                    st.session_state['active_profile'] = "pascal"
-                    st.rerun()
-                elif entered_pwd in valid_marco:
-                    st.session_state['logged_in_user'] = "marco"
-                    st.session_state['active_profile'] = "marco"
-                    st.rerun()
-                elif entered_pwd in valid_pascal:
-                    st.session_state['logged_in_user'] = "pascal"
-                    st.session_state['active_profile'] = "pascal"
-                    st.rerun()
-                elif login_clicked:
-                    st.error("Falsches Passwort!")
+            if not configured_users():
+                st.warning("Login nicht eingerichtet: Die Secrets 'admin_password' und 'pascal_password' fehlen.")
+            else:
+                with st.form("login_form", clear_on_submit=True):
+                    admin_password = st.text_input("Passwort", type="password", placeholder="Passwort eingeben", key="secret_login")
+                    login_clicked = st.form_submit_button("Anmelden", use_container_width=True)
+                if login_clicked:
+                    user_key, login_err = verify_login(admin_password)
+                    if user_key:
+                        st.session_state['logged_in_user'] = user_key
+                        st.session_state['active_profile'] = user_key
+                        st.rerun()
+                    else:
+                        st.error(login_err)
 
 active_profile = st.session_state['active_profile']
 active_cfg = PROFILES[active_profile]
@@ -911,7 +533,7 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
                 p_dict = partners_hd if d_key == "hd" else partners_mx
                 p_esc = html.escape(partner)
                 if partner in p_dict and p_dict[partner]:
-                    status_txt = f"<a href='{p_dict[partner]}' target='_blank'>{p_esc}</a>"
+                    status_txt = f"<a href='{safe_url(p_dict[partner])}' target='_blank'>{p_esc}</a>"
                 else:
                     status_txt = p_esc
             else:
@@ -988,20 +610,20 @@ def render_styled_tournament_card(item, occupied_dates, vacation_dates, vacation
             player_rows_html = []
             for p in p_list:
                 p_name = html.escape(str(p.get("name", "Unbekannt")))
-                p_url = p.get("profile_url", "")
+                p_url = safe_url(p.get("profile_url", ""))
                 is_me = p.get("is_me", False)
                 me_badge = ' <span style="font-size:0.65rem; background:#0284c7; color:#fff; padding:1px 4px; border-radius:3px; margin-left:3px;">DU</span>' if is_me else ''
                 name_disp = f"<a href='{p_url}' target='_blank' class='opp-link' style='color:#f8fafc; font-weight:700; text-decoration:none;'>{p_name}</a>{me_badge}" if p_url else f"<span style='color:#f8fafc; font-weight:700;'>{p_name}</span>{me_badge}"
 
                 club_txt = html.escape(str(p.get("club", "-")))
-                c_url = p.get("club_url", "")
+                c_url = safe_url(p.get("club_url", ""))
                 club_disp = f"<a href='{c_url}' target='_blank' style='color:#94a3b8; text-decoration:none;'>{club_txt}</a>" if c_url else f"{club_txt}"
 
                 rec_disp = html.escape(str(p.get("record", "0:0")))
                 rec_pill = f"<a href='{p_url}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='text-decoration:none;'>{rec_disp}</a>" if p_url else f"<span class='scouting-stat-pill'>{rec_disp}</span>"
 
                 h2h_str = str(p.get("h2h_str", "-")).strip()
-                h2h_link = p.get("h2h_link", "")
+                h2h_link = safe_url(p.get("h2h_link", ""))
                 if h2h_link:
                     if h2h_str != "-":
                         h2h_pill = f"<a href='{h2h_link}' target='_blank' class='scouting-stat-pill opp-h2h-badge' style='color:#38bdf8; border-color:rgba(56,189,248,0.35); font-weight:700; text-decoration:none;'>H2H {html.escape(h2h_str)} ↗</a>"
@@ -1234,7 +856,7 @@ def render_season_chart(df, today):
         ))
 
     min_date, max_date = df_chart["date"].min(), df_chart["date"].max()
-    y_start = min_date.year if pd.notnull(min_date) else datetime.date.today().year
+    y_start = min_date.year if pd.notnull(min_date) else today_berlin().year
     y_end = max_date.year if pd.notnull(max_date) else y_start + 1
 
     tickvals, ticktext = [], []
@@ -1398,8 +1020,8 @@ def render_opponents_stats(opp_history, player_cfg, player_records):
             safe_tooltip = html.escape(match_summary) if match_summary else "Direkten Vergleich auf turnier.de öffnen"
 
             prefix = f"{i+1}. " if show_rank else ""
-            name_html = f"<a href='{prof_url}' target='_blank' class='opp-link' style='color:#f8fafc; font-weight:600; text-decoration:none;' title='Spielerprofil von {name_txt} öffnen'>{prefix}{name_txt}</a>"
-            target_url = h2h_url or prof_url
+            name_html = f"<a href='{safe_url(prof_url)}' target='_blank' class='opp-link' style='color:#f8fafc; font-weight:600; text-decoration:none;' title='Spielerprofil von {name_txt} öffnen'>{prefix}{name_txt}</a>"
+            target_url = safe_url(h2h_url or prof_url)
             arrow = " ↗" if h2h_url else ""
             score_html = (
                 f"<a href='{target_url}' target='_blank' class='opp-h2h-badge' "
@@ -1453,28 +1075,42 @@ def render_opponents_stats(opp_history, player_cfg, player_records):
 
 
 # --- ADMIN-EDITOR ALS KOMPAKTES POPOVER ---
+def _persist_gcal_state(t_id, entry):
+    """Synchronisiert einen Marco-Eintrag mit Google Kalender und speichert Event-ID/Hash gezielt."""
+    if not (entry and sync_single_tournament_to_gcal):
+        return
+    before = (entry.get("gcal_event_id"), entry.get("gcal_hash"))
+    try:
+        sync_single_tournament_to_gcal(entry)
+    except Exception as e:
+        st.toast(f"Kalender-Sync fehlgeschlagen: {e}", icon="⚠️")
+        return
+    after = (entry.get("gcal_event_id"), entry.get("gcal_hash"))
+    if after != before:
+        save_tournament_fields(BASE_DB_FILE, t_id, {"gcal_event_id": after[0], "gcal_hash": after[1]}, must_exist=True)
+
+
 def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_key, enable_gcal=False, is_past=False):
     t_id = item['id']
     prefix = f"{profile_key}_past_" if is_past else f"{profile_key}_"
+    target_file = overlay_file if overlay_file else BASE_DB_FILE
+    locked_raw = item.get('manual_fields')
+    locked_fields = list(locked_raw) if isinstance(locked_raw, (list, tuple)) else []
 
     with st.popover("✏️ Bearbeiten"):
         tab_note, tab_override, tab_info = st.tabs(["📝 Notiz", "🛠️ Korrektur", "📄 Info"])
 
         with tab_note:
             with st.form(key=f"note_form_{prefix}{t_id}"):
-                val_notes = st.text_input("Notiz / Fahrgemeinschaft", value=item.get('notes', ''), placeholder="z. B. 09:00 Treffen / Meldeschluss", key=f"note_{prefix}{t_id}").strip()
+                val_notes = st.text_input(
+                    "Notiz / Fahrgemeinschaft", value=item.get('notes', ''),
+                    placeholder="z. B. 09:00 Treffen / Meldeschluss", key=f"note_{prefix}{t_id}"
+                )
                 if st.form_submit_button("💾 Speichern", use_container_width=True):
                     if val_notes != item.get('notes', ''):
-                        if overlay_file:
-                            p_entry = dict(overlay_data.get(t_id, {}))
-                            p_entry['notes'] = val_notes
-                            overlay_data[t_id] = p_entry
-                            save_tournaments_data(overlay_file, overlay_data)
-                        else:
-                            base_data[t_id]['notes'] = val_notes
-                            if enable_gcal and sync_single_tournament_to_gcal:
-                                sync_single_tournament_to_gcal(base_data[t_id])
-                            save_tournaments_data(BASE_DB_FILE, base_data)
+                        saved = save_tournament_fields(target_file, t_id, {'notes': val_notes}, must_exist=not overlay_file)
+                        if not overlay_file and enable_gcal:
+                            _persist_gcal_state(t_id, saved)
                         st.toast("Notiz gespeichert!", icon="💾")
                         st.rerun()
 
@@ -1511,15 +1147,26 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
                 with col_s_he:
                     p_he_idx = PLACEMENT_OPTIONS.index(item['placement_he']) if item.get('placement_he') in PLACEMENT_OPTIONS else 0
                     val_p_he = st.selectbox("Platz HE", PLACEMENT_OPTIONS, index=p_he_idx, key=f"override_place_he_{prefix}{t_id}")
-                    val_f_he = st.selectbox("Feld HE", FIELD_OPTIONS, index=FIELD_OPTIONS.index(item['field_he']) if item.get('field_he') in FIELD_OPTIONS else 0, key=f"override_f_he_{prefix}{t_id}")
+                    f_he_idx = FIELD_OPTIONS.index(item['field_he']) if item.get('field_he') in FIELD_OPTIONS else 0
+                    val_f_he = st.selectbox("Feld HE", FIELD_OPTIONS, index=f_he_idx, key=f"override_field_he_{prefix}{t_id}")
                 with col_s_hd:
                     p_hd_idx = PLACEMENT_OPTIONS.index(item['placement_hd']) if item.get('placement_hd') in PLACEMENT_OPTIONS else 0
                     val_p_hd_res = st.selectbox("Platz HD", PLACEMENT_OPTIONS, index=p_hd_idx, key=f"override_place_hd_{prefix}{t_id}")
-                    val_f_hd = st.selectbox("Feld HD", FIELD_OPTIONS, index=FIELD_OPTIONS.index(item['field_hd']) if item.get('field_hd') in FIELD_OPTIONS else 0, key=f"override_f_hd_{prefix}{t_id}")
+                    f_hd_idx = FIELD_OPTIONS.index(item['field_hd']) if item.get('field_hd') in FIELD_OPTIONS else 0
+                    val_f_hd = st.selectbox("Feld HD", FIELD_OPTIONS, index=f_hd_idx, key=f"override_field_hd_{prefix}{t_id}")
                 with col_s_mx:
                     p_mx_idx = PLACEMENT_OPTIONS.index(item['placement_mx']) if item.get('placement_mx') in PLACEMENT_OPTIONS else 0
                     val_p_mx_res = st.selectbox("Platz MX", PLACEMENT_OPTIONS, index=p_mx_idx, key=f"override_place_mx_{prefix}{t_id}")
-                    val_f_mx = st.selectbox("Feld MX", FIELD_OPTIONS, index=FIELD_OPTIONS.index(item['field_mx']) if item.get('field_mx') in FIELD_OPTIONS else 0, key=f"override_f_mx_{prefix}{t_id}")
+                    f_mx_idx = FIELD_OPTIONS.index(item['field_mx']) if item.get('field_mx') in FIELD_OPTIONS else 0
+                    val_f_mx = st.selectbox("Feld MX", FIELD_OPTIONS, index=f_mx_idx, key=f"override_field_mx_{prefix}{t_id}")
+
+                val_release = False
+                if locked_fields:
+                    st.caption("🔒 Manuell gesetzt (der Scraper überschreibt das nicht): " + ", ".join(locked_fields))
+                    val_release = st.checkbox(
+                        "🔓 Automatik wieder zulassen (hebt alle Sperren auf)",
+                        value=False, key=f"release_{prefix}{t_id}"
+                    )
 
                 if st.form_submit_button("💾 Korrekturen speichern", use_container_width=True):
                     updates_dict = {
@@ -1537,16 +1184,18 @@ def render_admin_popover(item, base_data, overlay_data, overlay_file, profile_ke
                         'placement_mx': val_p_mx_res if val_p_mx_res != "-- Keine Angabe --" else "",
                         'field_mx': val_f_mx if val_f_mx != "-- Feld wählen --" else "",
                     }
-                    if overlay_file:
-                        p_entry = dict(overlay_data.get(t_id, {}))
-                        p_entry.update(updates_dict)
-                        overlay_data[t_id] = p_entry
-                        save_tournaments_data(overlay_file, overlay_data)
-                    else:
-                        base_data[t_id].update(updates_dict)
-                        if enable_gcal and sync_single_tournament_to_gcal:
-                            sync_single_tournament_to_gcal(base_data[t_id])
-                        save_tournaments_data(BASE_DB_FILE, base_data)
+                    # Nur tatsächlich geänderte, vom Scraper verwaltete Felder werden gesperrt
+                    changed_keys = [
+                        k for k in SCRAPER_MANAGED_FIELDS
+                        if _norm_val(updates_dict[k]) != _norm_val(item.get(k, ""))
+                    ]
+                    saved = save_tournament_fields(
+                        target_file, t_id, updates_dict,
+                        manual_keys=changed_keys, release_lock=val_release,
+                        must_exist=not overlay_file
+                    )
+                    if not overlay_file and enable_gcal:
+                        _persist_gcal_state(t_id, saved)
                     st.toast("Gespeichert!", icon="✅")
                     st.rerun()
 
@@ -1584,11 +1233,8 @@ elif base_data is not None:
             y_kws = ['junior', 'kids', 'küken', 'schüler', 'jugend', 'nachwuchs', 'mini-cup', 'newcomer']
             return any(kw in t_title for kw in y_kws)
 
-        if IS_ADMIN and not ACTIVE_OVERLAY_FILE:
-            clean_db = {k: v for k, v in base_data.items() if not is_youth_item(v)}
-            if len(clean_db) < len(base_data):
-                save_tournaments_data(BASE_DB_FILE, clean_db)
-                base_data = clean_db
+        # Jugendturniere werden unten nur ausgeblendet; die Datenbank wird beim Seitenaufruf
+        # bewusst NICHT mehr komplett überschrieben (Konfliktgefahr mit dem Scraper).
 
         if ACTIVE_OVERLAY_FILE:
             merged_data = {}
@@ -1678,7 +1324,7 @@ elif base_data is not None:
                     for disc_info in active_discs:
                         occupied_dates.setdefault(curr_date, []).append({"disc": disc_info["name"], "city": r_city, "title": r_title, "partner": disc_info["partner"]})
 
-        today = datetime.date.today()
+        today = today_berlin()
         df_upcoming = df[df['End_Date_Obj'] >= today].sort_values(by='Start_Date_Obj', ascending=True).copy()
         df_past = df[df['End_Date_Obj'] < today].sort_values(by='Start_Date_Obj', ascending=False).copy()
 
@@ -1717,8 +1363,8 @@ elif base_data is not None:
             with col_act_vac:
                 with st.popover("🌴 Urlaubsplaner", use_container_width=True):
                     with st.form(f"add_vacation_form_{active_profile}", clear_on_submit=True):
-                        new_start = st.date_input("Start", value=datetime.date.today(), format="DD.MM.YYYY")
-                        new_end = st.date_input("Ende", value=datetime.date.today(), format="DD.MM.YYYY")
+                        new_start = st.date_input("Start", value=today_berlin(), format="DD.MM.YYYY")
+                        new_end = st.date_input("Ende", value=today_berlin(), format="DD.MM.YYYY")
                         new_note = st.text_input("Notiz", placeholder="z. B. Sommerurlaub")
                         if st.form_submit_button("Hinzufügen", use_container_width=True):
                             if new_start <= new_end:
@@ -1744,7 +1390,7 @@ elif base_data is not None:
                 st.download_button(
                     label="💾 Backup (JSON)",
                     data=json.dumps(data_filtered, indent=2, ensure_ascii=False),
-                    file_name=f"badminton_backup_{active_profile}_{datetime.date.today().strftime('%Y-%m-%d')}.json",
+                    file_name=f"badminton_backup_{active_profile}_{today_berlin().strftime('%Y-%m-%d')}.json",
                     mime="application/json",
                     use_container_width=True
                 )
