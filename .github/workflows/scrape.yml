@@ -5,9 +5,19 @@ on:
     - cron: '0 6 * * *'  # Täglich um 06:00 Uhr UTC (ca. 07:00 / 08:00 Uhr deutsche Zeit)
   workflow_dispatch:      # Ermöglicht das manuelle Auslösen über GitHub
 
+# Verhindert, dass zwei Läufe gleichzeitig in den Gist schreiben
+concurrency:
+  group: badminton-scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # nur für den Keepalive-Schritt (Workflow aktiv halten)
+
 jobs:
   scrape:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
     - name: Code auschecken
@@ -16,7 +26,8 @@ jobs:
     - name: Python einrichten
       uses: actions/setup-python@v5
       with:
-        python-version: '3.11'
+        python-version: '3.12'
+        cache: pip
 
     - name: Abhängigkeiten installieren
       run: |
@@ -27,5 +38,25 @@ jobs:
       env:
         GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
         GIST_ID: ${{ secrets.GIST_ID }}
+        NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       run: |
         python tracker.py
+
+    # GitHub deaktiviert geplante Workflows in öffentlichen Repos nach 60 Tagen ohne Repo-Aktivität.
+    # Da die Daten im Gist liegen (kaum Commits), wird der Workflow hier täglich per API "wieder aktiviert".
+    - name: Workflow aktiv halten (Keepalive)
+      if: always()
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh workflow enable scrape.yml --repo "${{ github.repository }}" || echo "Keepalive nicht möglich (nicht kritisch)."
+
+    - name: Push bei Fehler
+      if: failure()
+      env:
+        NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      run: |
+        if [ -n "$NTFY_TOPIC" ]; then
+          curl -s -H "Title: Badminton-Scraper fehlgeschlagen" -H "Priority: high" -H "Tags: warning" \
+            -d "Der tägliche Lauf ist fehlgeschlagen: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "https://ntfy.sh/${NTFY_TOPIC}" || true
+        fi
