@@ -16,7 +16,7 @@ from parsing import (  # noqa: F401  (teils nur zur Rückwärtskompatibilität r
     today_berlin, parse_date_safe, event_disc_key, clean_player_name, is_youth_tournament,
     extract_field_name, auto_detect_schedule_and_deadline,
     is_valid_badminton_set, clean_badminton_scores, detect_league_tier, detect_tournament_discipline,
-    evaluate_single_player, TIER_ORDER, HARD_TIERS,
+    evaluate_single_player, TIER_ORDER, HARD_TIERS, parse_deadline,
 )
 from gcal import (  # noqa: F401
     sync_single_tournament_to_gcal, sync_tournaments_to_gcal, get_gcal_service, get_gcal_config,
@@ -1096,6 +1096,65 @@ def scrape_tournaments(s):
     return tournaments
 
 
+DEADLINE_REMINDER_DAYS = 3
+
+
+def find_deadline_reminders(tournaments, today, days_ahead=DEADLINE_REMINDER_DAYS):
+    """
+    Turniere, für die noch keine Meldung vorliegt und deren Meldeschluss in 0..days_ahead Tagen ist.
+    Pro Meldeschluss wird nur einmal erinnert (Feld deadline_reminder_sent).
+    """
+    due = []
+    for t_id, t in tournaments.items():
+        if not isinstance(t, dict):
+            continue
+        if t.get("registered") or any(t.get(k) for k in REG_KEYS):
+            continue
+        deadline_text = (t.get("deadline") or "").strip()
+        if not deadline_text or t.get("deadline_reminder_sent") == deadline_text:
+            continue
+        dl = parse_deadline(deadline_text, t.get("start_date"))
+        if dl is None:
+            continue
+        delta = (dl - today).days
+        if 0 <= delta <= days_ahead:
+            due.append((t_id, t, dl, delta))
+    due.sort(key=lambda x: x[2])
+    return due
+
+
+def send_deadline_reminder(due_items, ntfy_topic=NTFY_TOPIC):
+    """Push für nahende Meldeschlüsse. Gibt True zurück, wenn die Nachricht verschickt wurde."""
+    if not due_items or not ntfy_topic:
+        return False
+
+    def when(delta):
+        return "heute" if delta == 0 else ("morgen" if delta == 1 else f"in {delta} Tagen")
+
+    lines = [
+        f"- {t.get('title', 'Turnier')} in {t.get('city', '?')}: Meldeschluss {when(delta)} ({dl.strftime('%d.%m.')})"
+        for _, t, dl, delta in due_items[:6]
+    ]
+    if len(due_items) > 6:
+        lines.append(f"... und {len(due_items) - 6} weitere.")
+    lines.append("\nDashboard öffnen: https://turniere.streamlit.app")
+    try:
+        r = requests.post(
+            f"https://ntfy.sh/{ntfy_topic}",
+            data="\n".join(lines).encode("utf-8"),
+            headers={
+                "Title": f"Meldeschluss naht: {len(due_items)} Turnier(e) noch ohne Meldung",
+                "Priority": "high",
+                "Tags": "alarm_clock,badminton",
+            },
+            timeout=10,
+        )
+        return r.status_code < 300
+    except Exception as e:
+        log.warning("Meldeschluss-Push fehlgeschlagen: %s", e)
+        return False
+
+
 def send_push_notification(new_items, ntfy_topic=NTFY_TOPIC):
     if not new_items or not ntfy_topic:
         return
@@ -1449,6 +1508,13 @@ def check_for_updates_generator(player_key="marco"):
     synced_cnt = mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay)
     if synced_cnt:
         yield f"🤝 {synced_cnt} gemeinsame Doppel-Ergebnisse von Marco auf Pascal übertragen."
+
+    # Erinnerung an nahende Meldeschlüsse (einmal pro Turnier und Frist)
+    deadline_due = find_deadline_reminders(known_tournaments, today)
+    if deadline_due and send_deadline_reminder(deadline_due, marco_cfg["ntfy_topic"]):
+        for t_id_due, t_due, _, _ in deadline_due:
+            known_tournaments[t_id_due]["deadline_reminder_sent"] = (t_due.get("deadline") or "").strip()
+        yield f"⏰ Meldeschluss-Erinnerung für {len(deadline_due)} Turnier(e) gesendet."
 
     try:
         save_merged(DB_FILE, known_tournaments)

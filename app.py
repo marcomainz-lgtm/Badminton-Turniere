@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 from gist_db import load_gist_file, save_gist_file, update_gist_file, DatabaseConnectionError
 from auth import verify_login, configured_users
 from config import DB_FILE, PLAYER_RECORDS_FILE, PLAYERS
-from parsing import today_berlin
+from parsing import today_berlin, is_stale, STALE_AFTER_HOURS
 from styles import APP_CSS
 
 # --- HILFSFUNKTION FÜR SAUBERES HTML-RENDERING ---
@@ -310,6 +310,12 @@ st.markdown(
     """),
     unsafe_allow_html=True
 )
+
+if is_stale(last_retrieved_str):
+    st.warning(
+        f"⚠️ Die Daten sind älter als {STALE_AFTER_HOURS} Stunden (Stand: {last_retrieved_str}). "
+        "Der tägliche Abruf läuft möglicherweise nicht mehr – bitte unter GitHub → Actions prüfen."
+    )
 
 if st.session_state['logged_in_user'] and not IS_ADMIN:
     logged_disp = PROFILES[st.session_state['logged_in_user']]['display_name']

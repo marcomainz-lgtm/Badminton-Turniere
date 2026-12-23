@@ -283,3 +283,51 @@ def evaluate_single_player(details, h2h_matches):
             return "🟢 Pflichtsieg", SCORE_EASY
 
     return "🟡 Schlagbar", SCORE_BEATABLE
+
+
+def parse_deadline(deadline_str, start_date_str=None):
+    """
+    Meldeschluss-Text ("04.07." oder "04.07.2026") -> date. Fehlt das Jahr, wird es aus dem
+    Turnierstart abgeleitet (liegt der Meldeschluss dann nach dem Start, gilt das Vorjahr).
+    """
+    m = re.search(r'(\d{1,2})\.(\d{1,2})\.(\d{4})?', str(deadline_str or ""))
+    if not m:
+        return None
+    day, month, year = int(m.group(1)), int(m.group(2)), m.group(3)
+    start = parse_date_safe(start_date_str) if start_date_str else None
+    if isinstance(start, datetime.datetime):
+        start = start.date()
+    try:
+        if year:
+            return datetime.date(int(year), month, day)
+        base_year = start.year if start else today_berlin().year
+        dl = datetime.date(base_year, month, day)
+        if start and dl > start:
+            dl = datetime.date(base_year - 1, month, day)
+        return dl
+    except ValueError:
+        return None
+
+
+def parse_update_timestamp(text):
+    """"20.12.2026 um 06:05 Uhr" / "20.12.2026, 06:05 Uhr" -> Datum/Zeit (Europe/Berlin) oder None."""
+    m = re.search(r'(\d{2})\.(\d{2})\.(\d{4}).*?(\d{2}):(\d{2})', str(text or ""))
+    if not m:
+        return None
+    d, mo, y, h, mi = map(int, m.groups())
+    try:
+        return datetime.datetime(y, mo, d, h, mi, tzinfo=ZoneInfo("Europe/Berlin"))
+    except ValueError:
+        return None
+
+
+STALE_AFTER_HOURS = 48
+
+
+def is_stale(update_text, now=None, max_hours=STALE_AFTER_HOURS):
+    """True, wenn der Stand älter als max_hours ist (unbekannte Zeit gilt NICHT als veraltet)."""
+    ts = parse_update_timestamp(update_text)
+    if ts is None:
+        return False
+    now = now or datetime.datetime.now(ZoneInfo("Europe/Berlin"))
+    return (now - ts) > datetime.timedelta(hours=max_hours)
