@@ -8,14 +8,20 @@ GitHub-Actions-Lauf aktualisiert sie.
 
 | Datei | Aufgabe |
 |---|---|
-| `app.py` | Streamlit-Oberfläche (Karten, Analyse, Admin-Bereich) |
+| `app.py` | Streamlit-Einstieg: Profilwahl, Login, Seitenaufbau |
+| `data_access.py` | Laden (gecacht) und gezieltes Speichern der Gist-Daten, Feed-URL |
+| `ui_common.py` | Hilfsfunktionen und Auswahllisten (Urlaubstage, Anmeldbarkeit, HTML-Helfer) |
+| `ui_cards.py` | Turnierkarten und Next-Tournament-Spotlight |
+| `ui_analysis.py` | Analyse-Tab: KPIs, Saisonverlauf, Städte, Gegnerstatistik |
+| `ui_admin.py` | Bearbeiten-Popover (Notiz, Korrekturen) pro Turnier |
 | `styles.py` | Globales CSS der App |
 | `auth.py` | Login (Passwörter nur aus Secrets, Sperre nach Fehlversuchen) |
-| `config.py` | **Einzige Quelle** für Spieler (Marco/Pascal), Partner und Dateinamen |
-| `tracker.py` | Scraper: turnier.de lesen, Meldungen/Gegner erkennen, in den Gist schreiben |
+| `config.py` | **Einzige Quelle** für Spieler (Marco/Pascal), Partner, Dateinamen, persönliche Felder |
+| `tracker.py` | Scraper: turnier.de lesen, Meldungen/Gegner erkennen, in den Gist schreiben, Erinnerungen |
 | `parsing.py` | Reine Parser- und Bewertungsfunktionen (ohne Netzwerk, gut testbar) |
-| `gcal.py` | Google-Kalender-Synchronisation |
-| `gist_db.py` | Lesen/Schreiben der JSON-Dateien im Gist (inkl. Read-Modify-Write gegen frischen Stand) |
+| `gcal.py` | Google Kalender: nur Turniere, für die du gemeldet bist (Abmeldung entfernt das Event) |
+| `ical.py` | iCal-Feed (.ics) mit Pascals Meldungen zum Abonnieren |
+| `gist_db.py` | Lesen/Schreiben der JSON-/Textdateien im Gist (inkl. Read-Modify-Write gegen frischen Stand) |
 | `tools/` | Einmal-/Diagnose-Skripte (`gist_setup.py`, `diagnose.py`, `gcal_diagnose.py`) – aus dem Repo-Root starten |
 | `tests/` | `pytest` |
 
@@ -23,6 +29,14 @@ GitHub-Actions-Lauf aktualisiert sie.
 
 Vorlage: `.streamlit/secrets.toml.example`. Ohne `admin_password`/`pascal_password` ist der Login deaktiviert.
 Für die GitHub Action: Repository-Secrets `GIST_TOKEN`, `GIST_ID`, `NTFY_TOPIC` (und optional die Kalender-Zugangsdaten).
+
+### Kalender-Feed für Pascal (iCal)
+
+Der Feed liegt in einem **separaten, geheimen Gist** (nicht im Daten-Gist, sonst würde der Link die Gist-ID mit allen Daten verraten).
+
+1. Auf gist.github.com einen neuen **secret** Gist anlegen, Dateiname `kalender_pascal.ics`, Inhalt z. B. `leer`.
+2. Die Gist-ID (langer Hex-Code in der URL) als Secret `ical_gist_id` in Streamlit und als GitHub-Secret `ICAL_GIST_ID` eintragen.
+3. Nach dem nächsten Lauf zeigt die App unter „📅 Kalender-Abo für Pascal" den Abo-Link.
 
 ## Entwicklung
 

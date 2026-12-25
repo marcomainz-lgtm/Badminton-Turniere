@@ -331,3 +331,8 @@ def is_stale(update_text, now=None, max_hours=STALE_AFTER_HOURS):
         return False
     now = now or datetime.datetime.now(ZoneInfo("Europe/Berlin"))
     return (now - ts) > datetime.timedelta(hours=max_hours)
+
+
+def is_registered(t):
+    """True, wenn der Spieler für das Turnier (in irgendeiner Disziplin) gemeldet ist."""
+    return bool(t.get("registered")) or any(t.get(k) for k in ("reg_he", "reg_hd", "reg_mx"))

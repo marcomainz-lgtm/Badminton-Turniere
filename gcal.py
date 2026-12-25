@@ -4,7 +4,7 @@ import json
 import hashlib
 import datetime
 
-from parsing import parse_date_safe, today_berlin
+from parsing import parse_date_safe, today_berlin, is_registered
 
 try:
     from google.oauth2 import service_account
@@ -98,7 +98,7 @@ def build_gcal_event_body(t_item):
     if not s_dt:
         return None
 
-    is_reg = bool(t_item.get("registered", False))
+    is_reg = is_registered(t_item)
     reg_parts = []
     if t_item.get("reg_he"):
         d = f" ({t_item.get('day_he')})" if t_item.get('day_he') else ""
@@ -161,12 +161,33 @@ def _upsert_gcal_event(service, cal_id, t_item, body, body_hash):
     return "created"
 
 
+def _remove_gcal_event(service, cal_id, t_item):
+    """Löscht das zuvor angelegte Event (z. B. nach Abmeldung). True, wenn etwas entfernt wurde."""
+    ev_id = t_item.get("gcal_event_id")
+    if not ev_id:
+        return False
+    try:
+        service.events().delete(calendarId=cal_id, eventId=ev_id).execute()
+    except HttpError as e:
+        status = getattr(getattr(e, "resp", None), "status", None)
+        if status not in (404, 410):   # bereits gelöscht ist ok
+            raise
+    t_item["gcal_event_id"] = ""
+    t_item["gcal_hash"] = ""
+    return True
+
+
 def sync_single_tournament_to_gcal(t_item):
+    """Nur Turniere, für die du selbst gemeldet bist, stehen im Kalender."""
     service, cal_id, sync_mode, err = get_gcal_service()
     if err or not service:
         return False
-    if sync_mode == "registered" and not t_item.get("registered"):
-        return False
+    if not is_registered(t_item):
+        try:
+            return _remove_gcal_event(service, cal_id, t_item)
+        except Exception as e:
+            print(f"Google Kalender Fehler beim Entfernen von {t_item.get('title')}: {e}")
+            return False
 
     body = build_gcal_event_body(t_item)
     if not body:
@@ -192,16 +213,24 @@ def sync_tournaments_to_gcal(known_tournaments):
     today = today_berlin()
     created_cnt = 0
     updated_cnt = 0
+    removed_cnt = 0
 
     for t_id, t_item in known_tournaments.items():
+        # Nur eigene Meldungen gehören in den Kalender; bei Abmeldung wird das Event wieder entfernt
+        if not is_registered(t_item):
+            if t_item.get("gcal_event_id"):
+                try:
+                    if _remove_gcal_event(service, cal_id, t_item):
+                        removed_cnt += 1
+                except Exception as e:
+                    print(f"Google Kalender Fehler beim Entfernen ({t_item.get('title')}): {e}")
+            continue
+
         e_dt = parse_date_safe(t_item.get("end_date")) or parse_date_safe(t_item.get("start_date"))
         if not e_dt:
             continue
         if e_dt < (today - datetime.timedelta(days=7)) and not t_item.get("gcal_event_id"):
             continue
-        if sync_mode == "registered" and not t_item.get("registered"):
-            continue
-
         body = build_gcal_event_body(t_item)
         if not body:
             continue
@@ -218,4 +247,5 @@ def sync_tournaments_to_gcal(known_tournaments):
         except Exception as e:
             print(f"Google Kalender Sync-Fehler ({t_item.get('title')}): {e}")
 
-    return f"📅 Google Kalender synchronisiert: {created_cnt} neu eingetragen, {updated_cnt} aktualisiert."
+    return (f"📅 Google Kalender (nur gemeldete Turniere): {created_cnt} neu eingetragen, "
+            f"{updated_cnt} aktualisiert, {removed_cnt} entfernt.")

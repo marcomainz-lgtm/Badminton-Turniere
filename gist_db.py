@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import threading
@@ -182,3 +183,51 @@ def update_gist_file(filename, mutate_fn):
         result = data
     save_gist_file(filename, result)
     return result
+
+
+def get_ical_gist_id():
+    """ID des separaten Feed-Gists (secret env ICAL_GIST_ID bzw. Streamlit-Secret ical_gist_id)."""
+    gid = os.environ.get("ICAL_GIST_ID", "").strip()
+    if not gid:
+        try:
+            gid = str(st.secrets.get("ical_gist_id", "") or "").strip()
+        except Exception:
+            gid = ""
+    return gid
+
+
+def save_gist_text(filename, text, gist_id, same_fn=None):
+    """
+    Schreibt eine Textdatei (z. B. .ics) in den angegebenen Gist. Ist der Inhalt unverändert
+    (same_fn(alt, neu) -> True), wird nichts geschrieben. Rückgabe: "unchanged" oder "saved".
+    """
+    token, _ = get_gist_secrets()
+    if not _secrets_valid(token, gist_id):
+        raise DatabaseConnectionError("Speichern unmöglich: Kein Token oder keine Feed-Gist-ID konfiguriert.")
+    try:
+        files = _fetch_gist_files(token, gist_id, use_cache=False)
+        old = (files.get(filename) or {}).get("content")
+        if old is not None and not (files.get(filename) or {}).get("truncated") and \
+                (same_fn(old, text) if same_fn else old == text):
+            return "unchanged"
+        r = requests.patch(f"https://api.github.com/gists/{gist_id}", headers=_headers(token),
+                           json={"files": {filename: {"content": text}}}, timeout=12)
+        if r.status_code != 200:
+            raise DatabaseConnectionError(f"Fehler beim Speichern im Feed-Gist ({r.status_code}): {r.text}")
+        return "saved"
+    except requests.exceptions.RequestException as e:
+        raise DatabaseConnectionError(f"Netzwerkfehler beim Speichern im Feed-Gist: {e}")
+    finally:
+        _invalidate_cache()
+
+
+def get_gist_file_url(filename, gist_id):
+    """Dauerhafte Raw-URL einer Gist-Datei (immer die neueste Version) oder None."""
+    token, _ = get_gist_secrets()
+    if not _secrets_valid(token, gist_id):
+        return None
+    files = _fetch_gist_files(token, gist_id)
+    raw = (files.get(filename) or {}).get("raw_url")
+    if not raw:
+        return None
+    return re.sub(r"/raw/[0-9a-f]{40}/", "/raw/", raw)

@@ -88,3 +88,30 @@ PLAYERS = {
 # Doppelpartnerinnen im Mixed (für die Disziplin-Erkennung im Scraper)
 for _p in PLAYERS.values():
     _p["mixed_partners"] = list(_p["partners_mx"].keys())
+
+
+# Persönliche Felder pro Spieler (werden für Overlay-Profile wie Pascal auf diese Werte zurückgesetzt)
+PERSONAL_DEFAULTS = {
+    "registered": False,
+    "reg_he": False,
+    "reg_hd": False,
+    "reg_mx": False,
+    "full_he": False,
+    "full_hd": False,
+    "full_mx": False,
+    "partner_hd": "",
+    "partner_mx": "",
+    "notes": "",
+    "placement_he": "",
+    "field_he": "",
+    "placement_hd": "",
+    "field_hd": "",
+    "placement_mx": "",
+    "field_mx": "",
+    "next_opponent": "",
+    "last_match_result": "",
+    "field_analysis": {},
+}
+
+# iCal-Feeds (Dateiname im separaten Feed-Gist)
+ICAL_FEEDS = {"pascal": "kalender_pascal.ics"}

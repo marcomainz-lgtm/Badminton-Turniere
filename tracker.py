@@ -10,8 +10,9 @@ import requests
 from requests.adapters import HTTPAdapter
 from bs4 import BeautifulSoup
 import urllib.parse
-from gist_db import load_gist_file, save_gist_file, update_gist_file
-from config import DB_FILE, OPPONENTS_FILE, PLAYER_RECORDS_FILE, PASCAL_OVERLAY_FILE, PLAYERS
+from gist_db import load_gist_file, save_gist_file, update_gist_file, save_gist_text, get_ical_gist_id
+from config import DB_FILE, OPPONENTS_FILE, PLAYER_RECORDS_FILE, PASCAL_OVERLAY_FILE, PLAYERS, ICAL_FEEDS
+from ical import feed_entries, build_ics, same_content
 from parsing import (  # noqa: F401  (teils nur zur Rückwärtskompatibilität re-exportiert)
     today_berlin, parse_date_safe, event_disc_key, clean_player_name, is_youth_tournament,
     extract_field_name, auto_detect_schedule_and_deadline,
@@ -1207,6 +1208,20 @@ def mirror_shared_doubles_to_pascal(known_tournaments, pascal_overlay):
     return synced
 
 
+def publish_pascal_ical(known_tournaments, pascal_overlay):
+    """Schreibt Pascals Turniere (nur Meldungen) als .ics in den separaten Feed-Gist. Nie kritisch."""
+    gist_id = get_ical_gist_id()
+    if not gist_id:
+        return "ℹ️ Kalender-Feed für Pascal übersprungen (ical_gist_id nicht gesetzt)."
+    try:
+        entries = feed_entries(known_tournaments, pascal_overlay)
+        text = build_ics(entries, "Badminton – Pascal")
+        result = save_gist_text(ICAL_FEEDS["pascal"], text, gist_id, same_fn=same_content)
+        return f"📅 Kalender-Feed für Pascal: {len(entries)} Turnier(e), {'aktualisiert' if result == 'saved' else 'unverändert'}."
+    except Exception as e:
+        return f"⚠️ Kalender-Feed für Pascal konnte nicht geschrieben werden: {e}"
+
+
 def check_for_updates(player_key="marco"):
     failure = None
     for msg in check_for_updates_generator(player_key=player_key):
@@ -1327,6 +1342,7 @@ def check_for_updates_generator(player_key="marco"):
             save_gist_file(PLAYER_RECORDS_FILE, player_records)
             now_str = datetime.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
             save_gist_file(pascal_cfg["last_update_file"], {"timestamp": now_str})
+            yield publish_pascal_ical(known_tournaments, pascal_overlay)
             yield "💾 Pascals Daten erfolgreich in GitHub Gist gespeichert."
         except Exception as e:
             yield f"🚨 FEHLER BEIM SPEICHERN IM GIST: {e}"
@@ -1524,6 +1540,7 @@ def check_for_updates_generator(player_key="marco"):
         save_gist_file(marco_cfg["last_update_file"], {"timestamp": now_str})
         save_gist_file(pascal_cfg["last_update_file"], {"timestamp": now_str})
         yield "💾 Änderungen für Marco & Pascal erfolgreich in GitHub Gist gespeichert."
+        yield publish_pascal_ical(known_tournaments, pascal_overlay)
     except Exception as e:
         yield f"🚨 FEHLER BEIM SPEICHERN IM GIST: {e}"
         return
